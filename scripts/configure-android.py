@@ -2,11 +2,39 @@
 """Apply reproducible Proyecta settings after `npm run android:init` (CLI pinned)."""
 from pathlib import Path
 import re
+import os
+import shutil
+import subprocess
 
 root = Path(__file__).resolve().parents[1]
 android = root / 'src-tauri/gen/android'
+# An explicit preview key avoids depending on Gradle's default keystore path.
+# The private file stays outside Git and is cached by the preview workflow.
+keystore = Path.home() / '.android/proyecta-ensayo-preview.jks'
+keystore.parent.mkdir(parents=True, exist_ok=True)
+if not keystore.exists():
+    java_home = os.environ.get('JAVA_HOME')
+    keytool = str(Path(java_home) / 'bin' / ('keytool.exe' if os.name == 'nt' else 'keytool')) if java_home else shutil.which('keytool')
+    if not keytool:
+        raise SystemExit('Configura JAVA_HOME con un JDK 21 para generar la firma de pruebas.')
+    subprocess.run([keytool, '-genkeypair', '-noprompt', '-keystore', str(keystore),
+                    '-storepass', 'android', '-keypass', 'android', '-alias', 'androiddebugkey',
+                    '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
+                    '-dname', 'CN=Proyecta Ensayo Preview,OU=Development,O=Proyecta,C=ES'],
+                   check=True, capture_output=True)
+    keystore.chmod(0o600)
 gradle = android / 'app/build.gradle.kts'
 text = gradle.read_text()
+if 'proyecta-ensayo-preview.jks' not in text:
+    text = text.replace('    buildTypes {', """    signingConfigs {
+        getByName("debug") {
+            storeFile = file(System.getProperty("user.home") + "/.android/proyecta-ensayo-preview.jks")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+    buildTypes {""")
 text = text.replace('compileSdk = 37', 'compileSdk = 36').replace('targetSdk = 37', 'targetSdk = 36')
 # Preview builds can be installed without store credentials. Keep a separate app ID
 # so these test signatures never conflict with a future production release.

@@ -24,7 +24,7 @@ No se incluyen todavía sincronización bidireccional, combinación de ediciones
 
 Es una compilación de pruebas, optimizada y firmada con la configuración de depuración de Android. El identificador es `es.proyecta.ensayo.preview` para separarla de una futura publicación de producción. La firma de este repositorio es distinta de la APK inicial compilada en `naravena/proyecta`. Android puede impedir actualizar aquella APK: conserva antes tus canciones y ten en cuenta que los repertorios todavía no se pueden exportar. No desinstales una copia con datos importantes sin disponer de respaldo.
 
-El workflow conserva su clave de pruebas en caché; si esa caché se pierde, Android puede exigir reinstalar. Exporta antes las canciones que quieras conservar. No uses esta firma para Google Play.
+El script crea una clave de pruebas explícita fuera del repositorio (`~/.android/proyecta-ensayo-preview.jks`). El workflow verifica que la APK esté firmada con esa misma clave y la conserva en caché; si esa caché se pierde, Android puede exigir reinstalar. Exporta antes las canciones que quieras conservar. No uses esta firma para Google Play.
 
 ## Llevar canciones desde el PC
 

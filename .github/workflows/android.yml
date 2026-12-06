@@ -83,8 +83,8 @@ jobs:
       - name: Conservar firma entre APKs de pruebas
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: proyecta-android-preview-signing-v1-${{ runner.os }}
+          path: ~/.android/proyecta-ensayo-preview.jks
+          key: proyecta-ensayo-preview-explicit-key-v1-${{ runner.os }}
       - name: Preparar proyecto Android
         run: |
           npm ci
@@ -97,10 +97,19 @@ jobs:
           mkdir -p apk
           python - <<'PY'
           from pathlib import Path
-          import shutil
+          import shutil, os, subprocess, hashlib
           candidates = [p for p in Path('src-tauri/gen/android/app/build/outputs/apk').rglob('*.apk') if 'unsigned' not in p.name]
           if len(candidates) != 1:
               raise SystemExit(f'Se esperaba una APK firmada, encontradas: {candidates}')
+          # Verify the APK uses exactly the key that the workflow preserves.
+          keystore = Path.home() / '.android/proyecta-ensayo-preview.jks'
+          certificate = subprocess.check_output(['keytool', '-exportcert', '-keystore', str(keystore), '-storepass', 'android', '-alias', 'androiddebugkey'])
+          expected = hashlib.sha256(certificate).hexdigest()
+          apksigner = str(Path(os.environ['ANDROID_HOME']) / 'build-tools/36.0.0/apksigner')
+          verification = subprocess.check_output([apksigner, 'verify', '--verbose', '--print-certs', str(candidates[0])], text=True)
+          if f'Signer #1 certificate SHA-256 digest: {expected}' not in verification:
+              raise SystemExit('La APK no está firmada con la clave de pruebas conservada.')
+          print(f'Firma de pruebas verificada: {expected}')
           shutil.copyfile(candidates[0], 'apk/Proyecta-Ensayo-Android-arm64-preview.apk')
           PY
       - uses: actions/upload-artifact@v4
