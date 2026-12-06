@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/schema.test.mjs",
+    "test": "node --test test/schema.test.mjs test/sealed-import.test.mjs",
     "migrate": "node migrate.mjs"
   },
   "dependencies": {

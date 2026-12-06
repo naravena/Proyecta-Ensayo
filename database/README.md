@@ -25,6 +25,10 @@ turso db tokens create proyecta-dev --expiration 90d
 
 Si caduca o se revoca, actualiza el secreto de GitHub. Este proceso no solicita ni muestra el token en los registros. Referencia: [tokens de Turso](https://docs.turso.tech/cli/db/tokens/create).
 
+## Cargar el cancionero inicial sin instalar herramientas
+
+Una vez creadas las tablas, usa el [workflow de carga inicial puntual](imports/README.md). Carga las 87 canciones desde GitHub usando el token existente y una clave de descifrado independiente. No necesita Turso CLI ni WSL y mantiene las letras fuera del repositorio público.
+
 ## Modelo inicial
 
 | Tablas | Información |

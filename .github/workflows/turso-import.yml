@@ -1,0 +1,35 @@
+name: Proyecta · Cargar canciones iniciales
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    name: Cargar las 87 canciones en proyecta-dev
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: turso-proyecta-dev-migrations
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/turso/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: tools/turso
+      - run: npm test
+        working-directory: tools/turso
+      - name: Descifrar e importar sin mostrar las letras
+        working-directory: tools/turso
+        env:
+          TURSO_DATABASE_URL: libsql://proyecta-dev-naravena.aws-eu-west-1.turso.io
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          PROYECTA_IMPORT_KEY: ${{ secrets.PROYECTA_IMPORT_KEY }}
+        run: node load-initial-songbook.mjs
