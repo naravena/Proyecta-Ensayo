@@ -82,8 +82,22 @@ res = android / 'app/src/main/res'
 </vector>''')
 manifest = android / 'app/src/main/AndroidManifest.xml'
 text = manifest.read_text().replace('@mipmap/ic_launcher', '@drawable/proyecta_icon')
+# The private database now stores a runtime Turso token: exclude it from backups.
+text = text.replace('android:allowBackup="true"', 'android:allowBackup="false"')
+if 'android:allowBackup=' not in text:
+    text = text.replace('<application', '<application android:allowBackup="false"', 1)
 if 'android:windowSoftInputMode=' not in text:
     text = text.replace('android:exported="true">', 'android:exported="true"\n            android:windowSoftInputMode="adjustResize">')
+# Exclude private credentials and SQLite WALs from both cloud and device transfer.
+xml = res / 'xml'
+xml.mkdir(exist_ok=True)
+exclusions = ''.join(f'<exclude domain="{domain}" path="."/>' for domain in ['root','file','database','sharedpref'])
+(xml / 'proyecta_backup_rules.xml').write_text('<full-backup-content>'+exclusions+'</full-backup-content>')
+(xml / 'proyecta_data_extraction_rules.xml').write_text('<data-extraction-rules><cloud-backup>'+exclusions+'</cloud-backup><device-transfer>'+exclusions+'</device-transfer></data-extraction-rules>')
+if 'android:fullBackupContent=' not in text:
+    text = text.replace('<application', '<application android:fullBackupContent="@xml/proyecta_backup_rules"', 1)
+if 'android:dataExtractionRules=' not in text:
+    text = text.replace('<application', '<application android:dataExtractionRules="@xml/proyecta_data_extraction_rules"', 1)
 manifest.write_text(text)
 # Do not leave an unused generated raster icon in the preview package.
 print('Android configurado: API 36, APK de pruebas, red local y áreas seguras.')

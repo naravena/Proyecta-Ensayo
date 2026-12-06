@@ -13,7 +13,7 @@ Aplicación Android con Tauri 2 y Rust, desarrollada en un repositorio independi
 - Exportar canciones JSON mediante el selector de archivos de Android. Incluye notas; **no incluye los repertorios** en esta primera versión.
 - Descargar canciones nuevas por LAN, usando el enlace **Escenario** de un Proyecta de escritorio actualizado con la integración de [proyecta#1](https://github.com/naravena/proyecta/pull/1).
 
-No se incluyen todavía sincronización bidireccional, combinación de ediciones, nube, controlador de proyección dentro de la APK, escáner QR integrado, metrónomo o desplazamiento automático. El navegador remoto de Proyecta sigue disponible por separado.
+Todavía no se incluyen sincronización de repertorios e historial del equipo, combinación automática de letras en conflicto, controlador de proyección dentro de la APK, escáner QR integrado, metrónomo o desplazamiento automático. El navegador remoto de Proyecta sigue disponible por separado.
 
 ## Descargar la APK desde GitHub
 
@@ -43,7 +43,7 @@ Para añadir canciones nuevas creadas en Android al PC, expórtalas y usa **Impo
 
 El endpoint `GET /api/songbook?role=stage&key=…` exige el token de Escenario; el token de control remoto no lo autoriza. Envía canciones y sus notas de ensayo, sin estado del directo, imágenes, rutas del PC ni metadatos desconocidos de fuentes externas. El enlace se debe tratar como una credencial de lectura y cambia al reiniciar LAN. El cliente solo acepta HTTP a direcciones IP privadas/locales, sin redirecciones ni proxies, con límite de 16 MB y tiempo de espera. No se abre un servicio en Internet.
 
-La importación añade canciones; conserva las copias ya existentes. No hay un botón que afirme sincronizar ediciones: ese flujo necesita versiones y resolución de conflictos antes de habilitarse.
+La importación por archivo o LAN añade canciones y conserva las copias existentes. Para sincronizar ediciones con versiones y conflictos, utiliza la conexión directa con Turso descrita más abajo.
 
 ## Formato de acordes
 
@@ -68,9 +68,17 @@ No hay una copia de ese núcleo en este repositorio, ni es necesario clonar el e
 
 Estructura: `web/` contiene la interfaz; `src-tauri/`, los adaptadores Android; `crates/songbook-store/`, SQLite local; `scripts/configure-android.py`, la configuración reproducible del proyecto Android generado.
 
-## Datos centralizados con Turso
+## Conexión directa con Turso · Android 0.2
 
-Turso es el proveedor elegido para centralizar canciones, repertorios e historial del equipo. **Esta versión todavía no se conecta a Turso.** Ya está preparado el [esquema y la inicialización de proyecta-dev](database/README.md). Consulta [la arquitectura y el trabajo pendiente](docs/TURSO.md): API autenticada, permisos, cambios sin conexión y conflictos. El historial de interpretaciones, directores y músicos tampoco está implementado aún en la app.
+La APK ya incluye conexión directa al cancionero Turso, sin servidor adicional. En **Conectar → Cancionero compartido · Turso**, introduce la URL y un token exclusivo de esa base y pulsa **Guardar conexión y descargar**. Para este proyecto, la URL está precompletada. Puedes desmarcar el envío de ediciones y usar un token de solo lectura.
+
+Las canciones se conservan en SQLite para trabajar sin Internet. Las altas, ediciones y eliminaciones locales se marcan como pendientes y, con el envío activado, se intentan enviar después de guardar. **Sincronizar cambios** permite reintentar; **Actualizar desde Turso** solo descarga. La vista del cancionero comprueba cambios cada 30 segundos mientras está visible y no se está editando. Un conflicto conserva tu copia y requiere elegir explícitamente entre la versión local y la del grupo.
+
+El token no viene incluido en la APK ni en GitHub: se introduce una vez en el dispositivo y se guarda en datos privados de Android, excluidos de las copias automáticas. No aparece en exportaciones ni en el estado de conexión. Desconectar mantiene las canciones y elimina la configuración del token.
+
+Este modo está pensado para un equipo de confianza. Los permisos reales son los del token de Turso; no implementa cuentas individuales ni autorización por persona. Consulta [alcance y permisos de la conexión](docs/TURSO.md).
+
+**Los repertorios, su transporte y el historial de participantes todavía no se sincronizan en esta versión.** La app de escritorio aún necesita integrar el cliente compartido para recibir cambios de Turso. Esta actualización conecta las canciones de Android; no afirma completar esas otras funciones.
 
 ## Compilar localmente
 

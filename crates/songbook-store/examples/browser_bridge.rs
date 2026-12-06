@@ -13,6 +13,17 @@ use std::{
 fn command(store: &mut SongbookStore, request: Value) -> Result<Value, String> {
     let args = &request["args"];
     match request["command"].as_str().unwrap_or("") {
+        "get_cloud_status" => {
+            serde_json::to_value(store.cloud_status()?).map_err(|e| e.to_string())
+        }
+        "connect_cloud" => {
+            store.candidate_cloud(
+                args["url"].as_str().unwrap_or_default().into(),
+                args["token"].as_str().unwrap_or_default().into(),
+                false,
+            )?;
+            Err("La comprobación de red se realiza en la APK".into())
+        }
         "get_mobile_library" => serde_json::to_value(store.load()?).map_err(|e| e.to_string()),
         "import_mobile_songs" => {
             let (library, summary) = store.update(|library| {
@@ -26,7 +37,11 @@ fn command(store: &mut SongbookStore, request: Value) -> Result<Value, String> {
         "save_mobile_song" => {
             let draft: EditableSong =
                 serde_json::from_value(args["draft"].clone()).map_err(|e| e.to_string())?;
-            let (library, _) = store.update(|library| library.save_editable_song(draft))?;
+            let id = draft.id;
+            let (library, _) = store.update_cloud_checked(
+                |library| library.save_editable_song(draft),
+                id.zip(args["baseCloudVersion"].as_i64()),
+            )?;
             Ok(json!(library))
         }
         "mobile_rehearsal_view" => {

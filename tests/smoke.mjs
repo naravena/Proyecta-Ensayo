@@ -86,6 +86,16 @@ try {
   stored=await invoke('get_mobile_library');
   assert.equal(stored.songs.length,1);
   assert.equal(stored.setlists[0].entries.length,2);
+  await page.getByRole('button',{name:'Conectar',exact:true}).click();
+  await page.getByRole('heading',{name:'Cancionero compartido · Turso'}).waitFor();
+  assert.equal(await page.locator('#cloud-url').inputValue(),'libsql://proyecta-dev-naravena.aws-eu-west-1.turso.io');
+  assert.equal(await page.locator('#cloud-token').getAttribute('type'),'password');
+  await page.locator('#cloud-url').fill('https://example.com');
+  await page.locator('#cloud-token').fill('example-token-not-a-real-secret');
+  await page.getByRole('button',{name:'Guardar conexión y descargar'}).click();
+  await page.locator('#form-error').filter({hasText:'turso.io'}).waitFor();
+  assert.equal((await invoke('get_mobile_library')).songs.length,1);
+  assert.equal((await invoke('get_cloud_status')).configured,false);
   for(const viewport of [{width:360,height:740},{width:800,height:1000}]){
     await page.setViewportSize(viewport);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Unexpected horizontal overflow');

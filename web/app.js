@@ -8,6 +8,31 @@ let query = '';
 let reader = null;
 let readerRequest = 0;
 let busy = false;
+let cloudStatus = {configured:false,url:'',workspaceId:'',writeEnabled:false,pending:0,conflicts:[],versions:{}};
+let syncing = false;
+let editingCloudVersion = null;
+async function refreshCloudStatus() { cloudStatus = await invoke('get_cloud_status'); }
+function cloudHint() {
+  if(!cloudStatus.configured) return 'guardadas en este dispositivo';
+  if(syncing) return 'actualizando desde Turso…';
+  const conflicts=cloudStatus.conflicts.length;
+  return `${cloudStatus.writeEnabled ? 'Turso conectado' : 'Turso · solo consulta'}${cloudStatus.pending ? ` · ${cloudStatus.pending} pendientes` : ''}${conflicts ? ` · ${conflicts} conflictos` : ''}`;
+}
+async function syncCloud(push=false,quiet=false) {
+  if(syncing || busy || !cloudStatus.configured || modal.open || (quiet && !push && document.activeElement?.matches('input,textarea,select'))) return;
+  syncing=true;
+  try {
+    const result=await invoke('sync_cloud',{push}); library=result.library; cloudStatus=result.status;
+    if(!modal.open && !reader && !document.activeElement?.matches('input,textarea,select')) render();
+    if(!quiet) notify(cloudStatus.conflicts.length ? 'Hay cambios de otros dispositivos que debes revisar en Conectar.' : `${result.sent} cambios enviados; cancionero actualizado.`);
+    if(result.sent>0 && cloudStatus.pending>0 && cloudStatus.writeEnabled) setTimeout(()=>syncCloud(true,true),500);
+  } catch(error) { if(!quiet || push) notify(String(error)); }
+  finally { syncing=false;try { await refreshCloudStatus(); } catch {} if(tab==='connect' && !modal.open && !reader && !document.activeElement?.matches('input,textarea,select'))render(); }
+}
+function cloudPanel() {
+  const conflicts=cloudStatus.conflicts.map(item=>`<div class="cloud-conflict"><strong>${esc(item.title)}</strong><p>${item.remoteDeleted ? 'La canción se eliminó en el grupo. Tu copia local está conservada.' : 'La versión del grupo y tus cambios locales son diferentes.'}</p><div class="page-actions"><button class="button" data-resolve-id="${esc(item.id)}" data-keep="false">Usar versión del grupo</button><button class="button subtle" data-resolve-id="${esc(item.id)}" data-keep="true">Conservar mis cambios</button></div></div>`).join('');
+  return `<section class="panel cloud-panel"><h2>Cancionero compartido · Turso</h2><p class="muted">Descarga las canciones del grupo y conserva una copia para ensayar sin Internet.</p><form id="cloud-form"><label class="field-label" for="cloud-url">URL de la base de datos</label><input id="cloud-url" name="url" class="field" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required value="${esc(cloudStatus.url || 'libsql://proyecta-dev-naravena.aws-eu-west-1.turso.io')}"/><label class="field-label" for="cloud-token">Token de esta base</label><input id="cloud-token" name="token" class="field" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${cloudStatus.configured ? 'Vacío para mantener el token guardado' : 'Pega el token de lectura y escritura'}" ${cloudStatus.configured ? '' : 'required'}/><label class="cloud-option"><input type="checkbox" name="writeEnabled" ${cloudStatus.configured && !cloudStatus.writeEnabled ? '' : 'checked'}/> Enviar mis ediciones y eliminaciones al grupo</label><p class="helper">Usa un token exclusivo de esta base. Se guarda en el almacenamiento privado de la app y no se incluye al exportar canciones. Para un equipo de confianza: quien tenga el token podrá acceder a la base según sus permisos.</p><div id="form-error" role="alert"></div><button class="button primary full" type="submit">${syncing ? 'Sincronizando…' : 'Guardar conexión y descargar'}</button></form>${cloudStatus.configured ? `<p class="cloud-status" role="status">${esc(cloudHint())}</p>${cloudStatus.lastSync ? `<p class="helper">Última actualización: ${esc(new Date(cloudStatus.lastSync).toLocaleString('es-ES'))}</p>` : ''}<div class="page-actions">${button('cloud-sync','Sincronizar cambios','link','primary')}${button('cloud-pull','Actualizar desde Turso','down')}${button('cloud-disconnect','Desconectar')}</div>${conflicts}<p class="helper">Las canciones se sincronizan. Los repertorios y su transporte siguen guardados en este dispositivo en esta versión.</p>` : ''}</section>`;
+}
 let toastTimer;
 let fontSize = Math.min(34, Math.max(16, Number(localStorage.getItem('ensayo-font')) || 22));
 let dark = localStorage.getItem('ensayo-dark') === 'true';
@@ -37,11 +62,11 @@ function render() {
   readerRequest++;
   if (reader) { renderReader(); return; }
   if (tab === 'library') {
-    root.innerHTML = shell(`<div class="page-heading"><div><p class="eyebrow">CANCIONERO LOCAL</p><h1>Tus canciones</h1><p class="muted">${library.songs.length} ${library.songs.length === 1 ? 'canción' : 'canciones'} · sin conexión</p></div><button class="icon-button accent" data-action="new-song" aria-label="Nueva canción">${icon('plus')}</button></div><label class="search">${icon('search')}<input id="search" type="search" value="${esc(query)}" placeholder="Busca título, artista o letra" aria-label="Buscar canciones" autocomplete="off" /></label><div id="song-list">${songList()}</div>${library.songs.length ? `<div class="page-actions">${button('import','Importar','down')}${button('export','Exportar canciones')}</div>` : ''}`);
+    root.innerHTML = shell(`<div class="page-heading"><div><p class="eyebrow">CANCIONERO</p><h1>Tus canciones</h1><p class="muted">${library.songs.length} ${library.songs.length === 1 ? 'canción' : 'canciones'} · ${esc(cloudHint())}</p></div><button class="icon-button accent" data-action="new-song" aria-label="Nueva canción">${icon('plus')}</button></div><label class="search">${icon('search')}<input id="search" type="search" value="${esc(query)}" placeholder="Busca título, artista o letra" aria-label="Buscar canciones" autocomplete="off" /></label><div id="song-list">${songList()}</div>${library.songs.length ? `<div class="page-actions">${button('import','Importar','down')}${button('export','Exportar canciones')}</div>` : ''}`);
   } else if (tab === 'setlists') {
-    root.innerHTML = shell(`<div class="page-heading"><div><p class="eyebrow">PREPARA LA PRÓXIMA REUNIÓN</p><h1>Repertorios</h1><p class="muted">Cada interpretación, con su tonalidad.</p></div><button class="icon-button accent" data-action="new-setlist" aria-label="Nuevo repertorio">${icon('plus')}</button></div>${library.setlists.length ? `<div class="cards">${library.setlists.map(setlist => `<button class="set-card" data-setlist="${esc(setlist.id)}"><span class="set-icon">${icon('list')}</span><strong>${esc(setlist.name)}</strong><span>${esc(setlist.date || 'Sin fecha')} · ${setlist.entries.length} canciones</span></button>`).join('')}</div>` : empty('Un ensayo empieza aquí', 'Reúne las canciones, ordénalas y guarda la tonalidad que vais a usar.', button('new-setlist','Crear repertorio','plus','primary'))}`);
+    root.innerHTML = shell(`<div class="page-heading"><div><p class="eyebrow">PREPARA LA PRÓXIMA REUNIÓN</p><h1>Repertorios</h1><p class="muted">Cada interpretación, con su tonalidad. Guardados en este dispositivo.</p></div><button class="icon-button accent" data-action="new-setlist" aria-label="Nuevo repertorio">${icon('plus')}</button></div>${library.setlists.length ? `<div class="cards">${library.setlists.map(setlist => `<button class="set-card" data-setlist="${esc(setlist.id)}"><span class="set-icon">${icon('list')}</span><strong>${esc(setlist.name)}</strong><span>${esc(setlist.date || 'Sin fecha')} · ${setlist.entries.length} canciones</span></button>`).join('')}</div>` : empty('Un ensayo empieza aquí', 'Reúne las canciones, ordénalas y guarda la tonalidad que vais a usar.', button('new-setlist','Crear repertorio','plus','primary'))}`);
   } else {
-    root.innerHTML = shell(`<p class="eyebrow">PROYECTA EN TU ORDENADOR</p><h1>Conecta tu cancionero</h1><p class="muted">Descarga las canciones del PC y llévatelas al ensayo.</p><section class="panel connection"><span class="connection-icon">${icon('link')}</span><h2>Descargar por Wi-Fi</h2><ol><li>Abre Proyecta en el ordenador y activa LAN.</li><li>Conecta el móvil a la misma Wi-Fi o punto de acceso.</li><li>Copia el enlace de <strong>Escenario</strong> y pégalo aquí.</li></ol><label class="field-label" for="lan-url">Enlace de Escenario</label><input id="lan-url" class="field" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://192.168.…/?role=stage&key=…" /><p class="helper">El enlace cambia al reiniciar LAN. También puedes escanear el QR con la cámara del teléfono y copiar su enlace.</p>${button('download','Descargar canciones','down','primary full')}<p class="helper">Se añaden canciones nuevas. Las que ya tienes conservan tus cambios; esta versión no envía ediciones al PC.</p></section><section class="panel"><h2>Usar un archivo</h2><p class="muted">Importa un cancionero JSON de Proyecta o una canción ChordPro (.cho, .pro, .chordpro).</p><div class="page-actions">${button('import','Importar archivo','down')}${button('export','Exportar canciones')}</div><p class="helper">La exportación incluye letras, acordes y notas de las canciones. Los repertorios permanecen en este dispositivo.</p></section>`);
+    root.innerHTML = shell(`<p class="eyebrow">PROYECTA EN TU ORDENADOR</p><h1>Conecta tu cancionero</h1>${cloudPanel()}<p class="muted">También puedes descargar las canciones del PC por la red local.</p><section class="panel connection"><span class="connection-icon">${icon('link')}</span><h2>Descargar por Wi-Fi</h2><ol><li>Abre Proyecta en el ordenador y activa LAN.</li><li>Conecta el móvil a la misma Wi-Fi o punto de acceso.</li><li>Copia el enlace de <strong>Escenario</strong> y pégalo aquí.</li></ol><label class="field-label" for="lan-url">Enlace de Escenario</label><input id="lan-url" class="field" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://192.168.…/?role=stage&key=…" /><p class="helper">El enlace cambia al reiniciar LAN. También puedes escanear el QR con la cámara del teléfono y copiar su enlace.</p>${button('download','Descargar canciones','down','primary full')}<p class="helper">Se añaden canciones nuevas. Las que ya tienes conservan tus cambios; esta versión no envía ediciones al PC.</p></section><section class="panel"><h2>Usar un archivo</h2><p class="muted">Importa un cancionero JSON de Proyecta o una canción ChordPro (.cho, .pro, .chordpro).</p><div class="page-actions">${button('import','Importar archivo','down')}${button('export','Exportar canciones')}</div><p class="helper">La exportación incluye letras, acordes y notas de las canciones. Los repertorios permanecen en este dispositivo.</p></section>`);
   }
 }
 function songList() {
@@ -81,6 +106,7 @@ function showDialog(html) { modal.innerHTML = html; if (!modal.open) modal.showM
 function closeDialog() { modal.close(); modal.innerHTML = ''; }
 function confirmDelete(title, text, action) { showDialog(`<div class="dialog-heading"><h2>${title}</h2></div><p>${text}</p><div class="dialog-actions">${button('close','Cancelar')}${button(action,'Eliminar',null,'danger')}</div>`); }
 function songEditor(song = null) {
+  editingCloudVersion = song ? (cloudStatus.versions?.[song.id] ?? 0) : null;
   const chart = song?.slides.map(slide => `${slide.label ? `{start_of_verse: ${slide.label}}\n` : ''}${slide.chordsBody || slide.body}${slide.label ? '\n{end_of_verse}' : ''}`).join('\n\n') || '';
   showDialog(`<form id="song-form"><div class="dialog-heading"><h2>${song ? 'Editar canción' : 'Nueva canción'}</h2><button type="button" class="icon-button" data-action="close" aria-label="Cerrar">×</button></div><input name="id" type="hidden" value="${esc(song?.id || '')}" /><label>Título<input name="title" class="field" required maxlength="300" value="${esc(song?.title || '')}" /></label><div class="form-grid"><label>Artista<input name="artist" class="field" value="${esc(song?.artist || '')}" /></label><label>Autor<input name="author" class="field" value="${esc(song?.author || '')}" /></label></div><div class="form-grid thirds"><label>Tono<input name="key" class="field" placeholder="C / Do" value="${esc(song?.key || '')}" /></label><label>BPM<input name="bpm" class="field" type="number" min="1" max="1000" step="0.1" value="${esc(song?.bpm || '')}" /></label><label>Compás<input name="timeSignature" class="field" placeholder="4/4" value="${esc(song?.timeSignature || '')}" /></label></div><label>Letra con acordes<textarea name="chart" class="field chart-editor" required rows="9" placeholder="[C]Una luz [Am]en el camino&#10;&#10;[F]Vuelve a [G]amanecer">${esc(chart)}</textarea></label><p class="helper">Escribe acordes entre corchetes justo antes de la sílaba. Una línea en blanco separa las partes. También puedes usar directivas ChordPro.</p><label>Acordes generales (opcional)<textarea name="chords" class="field chart-editor" rows="2">${esc(song?.chords || '')}</textarea></label><label>Notas para ensayar<textarea name="notes" class="field" rows="2">${esc(song?.notes || '')}</textarea></label><div id="form-error" role="alert"></div><div class="dialog-actions">${button('close','Cancelar')}<button class="button primary" type="submit">Guardar canción</button></div></form>`);
 }
@@ -95,7 +121,7 @@ function drawSetlistEditor() {
 }
 function captureSetlist() { const form = document.querySelector('#setlist-form'); if (form && editingSetlist) { editingSetlist.name = form.elements.name.value; editingSetlist.date = form.elements.date.value; } }
 function openSong(id, context = {}) { reader = { id, semitones: 0, ...context }; history.pushState({ reader: true }, ''); window.scrollTo(0,0); render(); }
-async function mutate(command, args) { if (busy) return null; busy = true; try { const result = await invoke(command, args); library = result.library || result; return result; } finally { busy = false; } }
+async function mutate(command, args) { if (busy) return null; busy = true; try { const result = await invoke(command, args); library = result.library || result; await refreshCloudStatus(); if(cloudStatus.configured && cloudStatus.writeEnabled && command.includes('song') && command!=='import_mobile_songs') setTimeout(()=>syncCloud(true,true),300); return result; } finally { busy = false; } }
 async function importFile() {
   const input = document.createElement('input'); input.type = 'file'; input.accept = '.json,.cho,.pro,.chordpro,.chord,.crd,text/plain,application/json';
   input.addEventListener('change', async () => { const file = input.files[0]; if (!file) return; if (file.size > 16*1024*1024) { notify('El archivo supera el límite de 16 MB'); return; } try { const result = await mutate('import_mobile_songs', { content: await file.text(), filename: file.name }); if (result) { render(); notify(`${result.summary.imported} canciones añadidas; ${result.summary.skipped} duplicadas conservadas.`); } } catch (error) { notify(String(error)); } });
@@ -109,6 +135,9 @@ async function exportSongs() {
 }
 const actions = {
   theme() { dark = !dark; localStorage.setItem('ensayo-dark', dark); applyTheme(); if (!reader) render(); },
+  async 'cloud-sync'() { await syncCloud(true); },
+  async 'cloud-pull'() { await syncCloud(false); },
+  async 'cloud-disconnect'() { const result=await invoke('disconnect_cloud');library=result.library;cloudStatus=result.status;render();notify('Desconectado. Las canciones se conservan en este dispositivo.'); },
   'new-song': () => songEditor(), 'edit-song': () => songEditor(songById(reader.id)),
   close: closeDialog,
   back() { if (history.state?.reader) history.back(); else { reader = null; render(); } },
@@ -120,8 +149,8 @@ const actions = {
   'font-up'() { fontSize = Math.min(34,fontSize+2); localStorage.setItem('ensayo-font',fontSize); applyTheme(); },
   import: importFile, export: exportSongs,
   async demo() { const result = await mutate('import_mobile_songs',{filename:'ejemplo.cho',content:'{title: Una luz en el camino}\n{artist: Ejemplo de Proyecta}\n{key: C}\n{tempo: 84}\n{time: 4/4}\n{start_of_verse: Verso 1}\n[C]Una luz en el [Am]camino,\n[F]una voz para [G]seguir.\n{end_of_verse}\n\n{start_of_chorus}\n[F]Hoy volvemos a can[C]tar,\n[Am]juntos al cami[G]nar.\n{end_of_chorus}'}); if (result) { render(); notify('Canción de ejemplo añadida.'); } },
-  'delete-song'() { confirmDelete('Eliminar canción', 'Se quitará de este móvil y de sus repertorios. El PC conservará su copia.', 'confirm-delete-song'); },
-  async 'confirm-delete-song'() { if (await mutate('delete_mobile_song',{id:reader.id})) { closeDialog(); reader=null; render(); notify('Canción eliminada del móvil.'); } },
+  'delete-song'() { confirmDelete('Eliminar canción', cloudStatus.configured && cloudStatus.writeEnabled ? 'Se eliminará del cancionero compartido al sincronizar. Si otro dispositivo la ha cambiado, tendrás que resolver el conflicto.' : 'Se quitará de este móvil y de sus repertorios.', 'confirm-delete-song'); },
+  async 'confirm-delete-song'() { if (await mutate('delete_mobile_song',{id:reader.id})) { closeDialog(); reader=null; render(); notify(cloudStatus.configured && cloudStatus.writeEnabled ? 'Eliminación guardada; pendiente de sincronización.' : 'Canción eliminada del móvil.'); } },
   'new-setlist': () => setlistEditor(),
   'delete-setlist'() { captureSetlist(); confirmDelete('Eliminar repertorio','Las canciones seguirán en tu cancionero.','confirm-delete-setlist'); },
   async 'confirm-delete-setlist'() { if (await mutate('delete_mobile_setlist',{id:editingSetlist.id})) { closeDialog(); render(); notify('Repertorio eliminado.'); } },
@@ -133,6 +162,12 @@ function moveSong(delta) { const setlist=library.setlists.find(item=>item.id===r
 document.addEventListener('click', async event => {
   const target=event.target.closest('button'); if (!target || target.disabled || busy) return;
   try {
+    if(target.dataset.resolveId) {
+      const keepLocal=target.dataset.keep==='true';
+      const question=keepLocal ? '¿Conservar tus cambios para enviarlos al grupo al sincronizar?' : '¿Descartar tus cambios locales y usar la versión del grupo?';
+      if(!window.confirm(question)) return;
+      const result=await invoke('resolve_cloud_conflict',{id:target.dataset.resolveId,keepLocal});library=result.library;cloudStatus=result.status;render();return;
+    }
     if (target.dataset.action && actions[target.dataset.action]) { target.disabled=true; try { await actions[target.dataset.action](); } finally { target.disabled=false; } }
     else if (target.dataset.tab) { reader=null; tab=target.dataset.tab; render(); }
     else if (target.dataset.song) openSong(target.dataset.song);
@@ -146,18 +181,30 @@ document.addEventListener('input',event=>{ if(event.target.id==='search') { quer
 document.addEventListener('change',event=>{ if(event.target.id==='add-to-set' && event.target.value) { captureSetlist(); editingSetlist.entries.push({id:crypto.randomUUID(),songId:event.target.value,semitones:0}); drawSetlistEditor(); } });
 document.addEventListener('submit',async event=>{
   const formId = event.target.getAttribute('id');
-  if (!['song-form','setlist-form'].includes(formId)) return;
+  if (!['song-form','setlist-form','cloud-form'].includes(formId)) return;
   event.preventDefault(); if(busy) return;
   const submit=event.target.querySelector('[type=submit]'); submit.disabled=true;
   try {
     let result;
-    if(formId==='song-form') { const data=Object.fromEntries(new FormData(event.target)); data.id=data.id||null; data.bpm=data.bpm ? Number(data.bpm) : null; result=await mutate('save_mobile_song',{draft:data}); }
+    if(formId==='cloud-form') {
+      if(syncing) return;
+      const data=new FormData(event.target);
+      syncing=true;
+      try {
+        const report=await invoke('connect_cloud',{url:String(data.get('url')||''),token:String(data.get('token')||''),writeEnabled:data.get('writeEnabled')==='on'});
+        library=report.library;cloudStatus=report.status;syncing=false;render();notify(`${library.songs.length} canciones disponibles. La copia local funciona sin Internet.`);
+      } finally {syncing=false;}
+      return;
+    }
+    if(formId==='song-form') { const data=Object.fromEntries(new FormData(event.target)); data.id=data.id||null; data.bpm=data.bpm ? Number(data.bpm) : null; result=await mutate('save_mobile_song',{draft:data,baseCloudVersion:editingCloudVersion}); }
     else { captureSetlist(); result=await mutate('save_mobile_setlist',{setlist:editingSetlist}); }
-    if(result) { closeDialog(); render(); notify('Guardado en este dispositivo.'); }
-  } catch(error) { const alert=event.target.querySelector('#form-error'); if(alert) alert.textContent=String(error); }
+    if(result) { closeDialog(); render(); notify(cloudStatus.configured && cloudStatus.writeEnabled && formId==='song-form' ? 'Guardado localmente; se enviará a Turso.' : 'Guardado en este dispositivo.'); }
+  } catch(error) { const alert=event.target.querySelector('#form-error'); if(alert) alert.textContent=String(error); if(formId==='cloud-form')notify(String(error)); }
   finally { submit.disabled=false; }
 });
 window.addEventListener('popstate',()=>{ if(modal.open) closeDialog(); reader=null; render(); });
 applyTheme();
 if (!invoke) root.innerHTML='<main class="startup"><h1>Proyecta Ensayo</h1><p>Abre la aplicación Android para acceder a tu cancionero local.</p></main>';
-else invoke('get_mobile_library').then(data=>{library=data;render();}).catch(error=>{root.innerHTML=`<main class="startup"><h1>No se pudo abrir el cancionero</h1><p>${esc(String(error))}</p><p>Cierra y vuelve a abrir la aplicación. Conserva sus datos para poder recuperarlos.</p></main>`;});
+else Promise.all([invoke('get_mobile_library'),invoke('get_cloud_status')]).then(([data,status])=>{library=data;cloudStatus=status;render();if(cloudStatus.configured)setTimeout(()=>syncCloud(false,true),0);}).catch(error=>{root.innerHTML=`<main class="startup"><h1>No se pudo abrir el cancionero</h1><p>${esc(String(error))}</p><p>Cierra y vuelve a abrir la aplicación. Conserva sus datos para poder recuperarlos.</p></main>`;});
+
+setInterval(()=>{if(!document.hidden && !modal.open && !reader && cloudStatus.configured)syncCloud(false,true);},30000);

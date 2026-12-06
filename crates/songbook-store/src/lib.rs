@@ -1,4 +1,5 @@
 //! Transactional on-device storage. A failed edit never changes the saved library.
+pub mod cloud;
 use lumenstage_core::rehearsal::RehearsalLibrary;
 use rusqlite::{Connection, OptionalExtension};
 use std::path::Path;
@@ -13,14 +14,17 @@ impl SongbookStore {
         let version: u32 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(|error| error.to_string())?;
-        if version > 1 {
+        if version > 2 {
             return Err(
                 "Esta biblioteca necesita una versión más reciente de Proyecta Ensayo".into(),
             );
         }
         connection.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
             CREATE TABLE IF NOT EXISTS rehearsal_state (id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL);
-            PRAGMA user_version=1;").map_err(|error| error.to_string())?;
+            PRAGMA user_version=2;").map_err(|error| error.to_string())?;
+        connection
+            .execute_batch(cloud::SCHEMA)
+            .map_err(|error| error.to_string())?;
         let store = Self { connection };
         store.load()?; // Do not conceal a malformed library by replacing it with an empty one.
         Ok(store)
@@ -47,6 +51,14 @@ impl SongbookStore {
         &mut self,
         action: impl FnOnce(&mut RehearsalLibrary) -> Result<T, String>,
     ) -> Result<(RehearsalLibrary, T), String> {
+        self.update_cloud_checked(action, None)
+    }
+
+    pub fn update_cloud_checked<T>(
+        &mut self,
+        action: impl FnOnce(&mut RehearsalLibrary) -> Result<T, String>,
+        expected: Option<(uuid::Uuid, i64)>,
+    ) -> Result<(RehearsalLibrary, T), String> {
         let transaction = self
             .connection
             .transaction()
@@ -64,7 +76,12 @@ impl SongbookStore {
                 .map_err(|error| format!("No se puede leer el cancionero guardado: {error}"))?,
             None => RehearsalLibrary::default(),
         };
+        let before = library.clone();
         let result = action(&mut library)?;
+        cloud::track_edits(&transaction, &before, &library)?;
+        if let Some((id, version)) = expected {
+            cloud::guard_version(&transaction, id, version)?;
+        }
         let data = serde_json::to_string(&library).map_err(|error| error.to_string())?;
         transaction.execute("INSERT INTO rehearsal_state(id, document) VALUES(1, ?1) ON CONFLICT(id) DO UPDATE SET document=excluded.document", [&data])
             .map_err(|error| error.to_string())?;
