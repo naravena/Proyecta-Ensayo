@@ -70,7 +70,7 @@ Estructura: `web/` contiene la interfaz; `src-tauri/`, los adaptadores Android; 
 
 ## Datos centralizados con Turso
 
-Turso es el proveedor elegido para centralizar canciones, repertorios e historial del equipo. **Esta versión todavía no se conecta a Turso.** Consulta [la arquitectura y el trabajo pendiente](docs/TURSO.md): API autenticada, permisos, cambios sin conexión y conflictos. El historial de interpretaciones, directores y músicos tampoco está implementado aún en la app.
+Turso es el proveedor elegido para centralizar canciones, repertorios e historial del equipo. **Esta versión todavía no se conecta a Turso.** Ya está preparado el [esquema y la inicialización de proyecta-dev](database/README.md). Consulta [la arquitectura y el trabajo pendiente](docs/TURSO.md): API autenticada, permisos, cambios sin conexión y conflictos. El historial de interpretaciones, directores y músicos tampoco está implementado aún en la app.
 
 ## Compilar localmente
 

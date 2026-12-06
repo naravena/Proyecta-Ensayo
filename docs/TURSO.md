@@ -2,7 +2,9 @@
 
 ## Estado real
 
-Proveedor elegido: Turso. La APK guarda canciones y repertorios en SQLite local y admite importación de canciones por archivo o LAN. Todavía no existen servidor, autenticación de equipo, conexión Turso, sincronización entre dispositivos ni historial compartido. Este documento define la siguiente etapa; no describe funciones ya entregadas.
+Proveedor elegido: Turso/libSQL. URL de desarrollo: `libsql://proyecta-dev-naravena.aws-eu-west-1.turso.io`. El esquema inicial y su proceso de aplicación están en [database/README.md](../database/README.md); requieren ejecutar el workflow manual con el token guardado como secreto. El estado de las migraciones remotas se confirma ejecutando ese workflow; las pruebas locales solo validan el esquema y el migrador.
+
+La APK guarda canciones y repertorios en SQLite local y admite importación de canciones por archivo o LAN. Todavía no existen servidor, autenticación de equipo, conexión de la APK a Turso, sincronización entre dispositivos ni historial compartido. Este documento define la siguiente etapa; no describe funciones ya entregadas.
 
 ## Arquitectura prevista
 
@@ -49,4 +51,4 @@ Orden de implementación:
 4. Repertorios y tono acordado por aparición; mostrar estado pendiente y conflictos.
 5. Reuniones, participantes e historial realizado, consultables desde ambas aplicaciones.
 
-Para desplegar faltan una base Turso del proyecto, alojamiento para la API y el método de acceso de los miembros. No introducir tokens de Turso en Git, JavaScript, APK ni configuración distribuida de Proyecta.
+Para desplegar faltan aplicar las migraciones con el token de la base, alojamiento para la API y el método de acceso de los miembros. No introducir tokens de Turso en Git, JavaScript, APK ni configuración distribuida de Proyecta.
