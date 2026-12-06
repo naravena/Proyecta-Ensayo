@@ -1,0 +1,13 @@
+/target
+/node_modules
+/src-tauri/gen/android
+/src-tauri/gen/schemas
+*.log
+*.keystore
+*.jks
+.env
+.env.*
+!.env.example
+__pycache__/
+.DS_Store
+Thumbs.db
