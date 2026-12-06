@@ -2,6 +2,11 @@ name: Proyecta · Cargar canciones iniciales
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - tools/turso/**
+      - .github/workflows/turso-import.yml
 
 permissions:
   contents: read
@@ -9,7 +14,7 @@ permissions:
 jobs:
   import:
     name: Cargar las 87 canciones en proyecta-dev
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[turso-import]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:

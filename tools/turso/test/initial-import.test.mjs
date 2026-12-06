@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createClient} from '@libsql/client';
 import {applyMigrations,readMigrations} from '../migrations.mjs';
-import {executeImport} from '../initial-import.mjs';
+import {executeImport,describeImportError} from '../initial-import.mjs';
 
 const sql=await readFile(new URL('../../../database/imports/proyecta-inicial.sql',import.meta.url),'utf8');
 async function database(t) {
@@ -54,4 +54,12 @@ test('ambiguous groups and a mid-import failure leave no partial song load',asyn
  assert.equal((await db.execute('SELECT count(*) AS n FROM songs')).rows[0].n,0);
  assert.equal((await db.execute('SELECT count(*) AS n FROM song_revisions')).rows[0].n,0);
  assert.equal((await db.execute('SELECT count(*) AS n FROM workspaces')).rows[0].n,0);
+});
+
+test('SQL diagnostics retain the cause without exposing the database token',()=>{
+ const token='test-private-token';
+ const diagnostic=describeImportError({code:'SQLITE_ERROR',message:`TEMP unsupported; Authorization: Bearer ${token}`},token);
+ assert(diagnostic.includes('SQLITE_ERROR'));assert(diagnostic.includes('TEMP unsupported'));
+ assert(!diagnostic.includes(token));
+ assert(describeImportError({message:'x'.repeat(5000)},token).length<=1200);
 });

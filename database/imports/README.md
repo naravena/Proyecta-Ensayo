@@ -10,7 +10,7 @@ El workflow [Proyecta · Cargar canciones iniciales](https://github.com/naravena
 
 La carga conserva canciones existentes y puede repetirse sin duplicarlas. Usa el único grupo activo o crea `Proyecta` si la base no tiene ninguno. Si hay varios grupos activos o el esquema inicial no coincide, se detiene. El SQL utiliza una única sentencia para todas las escrituras persistentes: un fallo revierte la carga completa. El archivo SQL y su conversión al modelo `Song` han sido comprobados con el núcleo Rust y libSQL local.
 
-`proyecta-inicial.sql` contiene el cancionero proporcionado para esta carga puntual, sin cifrar. El token de Turso permanece como secreto de Actions y no se incluye en el cancionero ni en la APK. Solo se ejecuta durante una ejecución manual de `main`, serializada con las migraciones de esta misma base.
+`proyecta-inicial.sql` contiene el cancionero proporcionado para esta carga puntual, sin cifrar. El token de Turso permanece como secreto de Actions y no se incluye en el cancionero ni en la APK. Se ejecuta manualmente en `main` o al publicar una corrección con el marcador explícito `[turso-import]` en su mensaje de commit. Otras modificaciones no lanzan la carga. La ejecución se serializa con las migraciones de esta misma base.
 
 Esta operación carga únicamente los datos iniciales. No crea cuentas de usuarios, repertorios ni historial de interpretaciones. No activa todavía la API o la sincronización de Android/escritorio; al implementar esa API habrá que incluir este cancionero en la descarga inicial completa o generar su feed inicial antes de usar cursores incrementales.
 

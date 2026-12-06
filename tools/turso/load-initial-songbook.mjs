@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { createClient } from '@libsql/client';
-import { executeImport } from './initial-import.mjs';
+import { executeImport, describeImportError } from './initial-import.mjs';
 
 let client;
 try {
@@ -16,8 +16,9 @@ try {
     const total=await executeImport(client,sql);
     console.log(`Carga inicial completada. Canciones activas en la base: ${total}. Las canciones ya existentes se han conservado.`);
   }
-} catch {
-  // Never serialize SDK errors/requests: they may contain the authentication token.
+} catch(error) {
+  // Show the bounded SQL/transport error, stripping credentials; never dump a request.
+  console.error(describeImportError(error,process.env.TURSO_AUTH_TOKEN?.trim()));
   console.error('No se pudo confirmar la carga. Revisa el esquema de la base, los permisos del token y la conexión. La operación se puede repetir sin duplicar canciones.');
   process.exitCode=1;
 } finally {client?.close();}
