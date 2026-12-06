@@ -26,10 +26,9 @@ jobs:
         working-directory: tools/turso
       - run: npm test
         working-directory: tools/turso
-      - name: Descifrar e importar sin mostrar las letras
+      - name: Importar el cancionero inicial
         working-directory: tools/turso
         env:
           TURSO_DATABASE_URL: libsql://proyecta-dev-naravena.aws-eu-west-1.turso.io
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-          PROYECTA_IMPORT_KEY: ${{ secrets.PROYECTA_IMPORT_KEY }}
         run: node load-initial-songbook.mjs

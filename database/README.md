@@ -27,7 +27,7 @@ Si caduca o se revoca, actualiza el secreto de GitHub. Este proceso no solicita 
 
 ## Cargar el cancionero inicial sin instalar herramientas
 
-Una vez creadas las tablas, usa el [workflow de carga inicial puntual](imports/README.md). Carga las 87 canciones desde GitHub usando el token existente y una clave de descifrado independiente. No necesita Turso CLI ni WSL y mantiene las letras fuera del repositorio público.
+Una vez creadas las tablas, usa el [workflow de carga inicial puntual](imports/README.md). Carga las 87 canciones desde GitHub usando el token existente. No necesita Turso CLI, WSL ni secretos adicionales.
 
 ## Modelo inicial
 
