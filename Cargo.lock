@@ -2184,7 +2184,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 [[package]]
 name = "lumenstage-core"
 version = "0.1.0"
-source = "git+https://github.com/naravena/proyecta.git?rev=c4db38aea55801d32813a5be2a2dbc8623fab98c#c4db38aea55801d32813a5be2a2dbc8623fab98c"
+source = "git+https://github.com/naravena/proyecta.git?rev=77ca5dd212d72dc4c33cf0adb72dea6ec0e10348#77ca5dd212d72dc4c33cf0adb72dea6ec0e10348"
 dependencies = [
  "serde",
  "serde_json",

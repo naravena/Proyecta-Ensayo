@@ -96,6 +96,27 @@ try {
   await page.locator('#form-error').filter({hasText:'turso.io'}).waitFor();
   assert.equal((await invoke('get_mobile_library')).songs.length,1);
   assert.equal((await invoke('get_cloud_status')).configured,false);
+  // Imported legacy charts use // chord rows, unlike the ChordPro demo.
+  const legacy=await readFile(resolve(repo,'tests/fixtures/songbook-comments.json'),'utf8');
+  await invoke('import_mobile_songs',{filename:'comentarios.json',content:legacy});
+  await page.reload();
+  await page.getByRole('button',{name:/AL MIRARTE A TÍ/}).click();
+  await page.waitForFunction(()=>document.querySelector('.transpose strong')?.textContent==='B');
+  const originalChart=await page.locator('.song-content .chart').textContent();
+  await page.getByRole('button',{name:'Subir un semitono'}).click();
+  await page.waitForFunction(()=>document.querySelector('.transpose strong')?.textContent==='C');
+  const raisedChart=await page.locator('.song-content .chart').textContent();
+  assert.notEqual(raisedChart,originalChart);
+  assert.match(raisedChart,/F\s+Am\s+G/);
+  assert.match(raisedChart,/Quiero verte, conocer Tu voluntad/);
+  await page.getByRole('button',{name:'Bajar un semitono'}).click();
+  await page.waitForFunction(()=>document.querySelector('.transpose strong')?.textContent==='B');
+  assert.equal(await page.locator('.song-content .chart').textContent(),originalChart);
+  await page.getByRole('button',{name:'Bajar un semitono'}).click();
+  await page.waitForFunction(()=>document.querySelector('.transpose strong')?.textContent==='A#');
+  assert.match(await page.locator('.song-content .chart').textContent(),/D#\s+Gm\s+F/);
+  assert.equal((await invoke('get_mobile_library')).songs.find(song=>song.title==='AL MIRARTE A TÍ').key,'B');
+  await page.getByRole('button',{name:'Volver',exact:true}).click();
   for(const viewport of [{width:360,height:740},{width:800,height:1000}]){
     await page.setViewportSize(viewport);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'Unexpected horizontal overflow');
