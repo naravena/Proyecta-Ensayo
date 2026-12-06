@@ -63,3 +63,23 @@ test('SQL diagnostics retain the cause without exposing the database token',()=>
  assert(!diagnostic.includes(token));
  assert(describeImportError({message:'x'.repeat(5000)},token).length<=1200);
 });
+
+test('cloud adapter uses parameter binding and one batch, never executeMultiple or TEMP objects',async t=>{
+ const db=await database(t);
+ const calls=[];
+ const adapter={
+  execute:statement=>db.execute(statement),
+  batch:(statements,mode)=>{calls.push({statements,mode});return db.batch(statements,mode);},
+  executeMultiple:()=>{throw new Error('HTTP sequence RPC must not be used');},
+ };
+ assert.equal(await executeImport(adapter,sql),87);
+ assert.equal(calls.length,1);assert.equal(calls[0].mode,'write');
+ assert.equal(calls[0].statements.length,3);
+ for(const statement of calls[0].statements) {
+  assert(statement.sql.length<1000);
+  assert(!/\bTEMP\b|\bTRIGGER\b/i.test(statement.sql));
+  assert(Array.isArray(statement.args));
+ }
+ assert.equal(await executeImport(adapter,sql),87);
+ assert.equal(calls.length,1,'A repeat import must not issue another write batch');
+});

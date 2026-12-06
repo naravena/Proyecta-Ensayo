@@ -8,7 +8,7 @@ El workflow [Proyecta · Cargar canciones iniciales](https://github.com/naravena
 2. En **Actions → Proyecta · Cargar canciones iniciales**, pulsa **Run workflow → main → Run workflow**.
 3. Comprueba que termine en verde. El último paso mostrará el total de canciones activas de la base; en una base inicialmente vacía serán 87.
 
-La carga conserva canciones existentes y puede repetirse sin duplicarlas. Usa el único grupo activo o crea `Proyecta` si la base no tiene ninguno. Si hay varios grupos activos o el esquema inicial no coincide, se detiene. El SQL utiliza una única sentencia para todas las escrituras persistentes: un fallo revierte la carga completa. El archivo SQL y su conversión al modelo `Song` han sido comprobados con el núcleo Rust y libSQL local.
+La carga conserva canciones existentes y puede repetirse sin duplicarlas. Usa el único grupo activo o crea `Proyecta` si la base no tiene ninguno. Si hay varios grupos activos o el esquema inicial no coincide, se detiene. El workflow extrae las canciones del SQL y las envía como parámetros en un único lote transaccional, sin ejecutar el script completo ni crear tablas temporales en Turso. Un fallo revierte todo el lote. El archivo SQL sigue disponible para uso local; las canciones y su conversión al modelo `Song` se han comprobado con el núcleo Rust y libSQL local.
 
 `proyecta-inicial.sql` contiene el cancionero proporcionado para esta carga puntual, sin cifrar. El token de Turso permanece como secreto de Actions y no se incluye en el cancionero ni en la APK. Se ejecuta manualmente en `main` o al publicar una corrección con el marcador explícito `[turso-import]` en su mensaje de commit. Otras modificaciones no lanzan la carga. La ejecución se serializa con las migraciones de esta misma base.
 
