@@ -15,3 +15,7 @@ Thumbs.db
 /tools/turso/*.db
 /tools/turso/*.db-*
 /docs/*
+!/docs/REDISENO.md
+!/docs/design/
+/docs/design/*
+!/docs/design/README.md
