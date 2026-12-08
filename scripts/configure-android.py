@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply reproducible Proyecta settings after `npm run android:init` (CLI pinned)."""
+"""Apply reproducible Proyecta settings after `bun run android:init` (CLI pinned)."""
 from pathlib import Path
 import re
 import os
@@ -8,6 +8,14 @@ import subprocess
 
 root = Path(__file__).resolve().parents[1]
 android = root / 'src-tauri/gen/android'
+# Keep Gradle optimizations explicit and idempotent after every Tauri init.
+properties = android / 'gradle.properties'
+settings = properties.read_text() if properties.exists() else ''
+names = ['org.gradle.caching', 'org.gradle.parallel']
+lines = [line for line in settings.splitlines()
+         if not any(re.match(rf'\s*{re.escape(name)}\s*=', line) for name in names)]
+settings = '\n'.join(lines).rstrip() + '\n' + ''.join(f'{name}=true\n' for name in names)
+properties.write_text(settings)
 # An explicit preview key avoids depending on Gradle's default keystore path.
 # The private file stays outside Git and is cached by the preview workflow.
 keystore = Path.home() / '.android/proyecta-ensayo-preview.jks'
@@ -47,7 +55,7 @@ text = text.replace('manifestPlaceholders["usesCleartextTraffic"] = "false"', 'm
 gradle.write_text(text)
 hook = android / 'buildSrc/src/main/java/es/proyecta/ensayo/kotlin/BuildTask.kt'
 text = hook.read_text()
-# Tauri init records the invoking package manager (npm, node, cargo...).
+# Tauri init records the invoking package manager (bun, node, cargo...).
 # This hook always passes a JS entry point, so its executable must be Node.
 text = re.sub(r'val executable = [^\n]+', 'val executable = """node""";', text, count=1)
 start = text.index('        val args = listOf(')

@@ -82,7 +82,7 @@ Este modo está pensado para un equipo de confianza. Los permisos reales son los
 
 ## Compilar localmente
 
-Requisitos: Rust estable, Node 22, Java 21 y Android SDK/NDK. Instala `platforms;android-36`, `build-tools;36.0.0` y `ndk;27.2.12479018`, y configura `ANDROID_HOME`, `NDK_HOME` y `JAVA_HOME`.
+Requisitos: Rust estable, Bun 1.4.5, Node 22, Java 21 y Android SDK/NDK. Instala `platforms;android-36`, `build-tools;36.0.0` y `ndk;27.2.12479018`, y configura `ANDROID_HOME`, `NDK_HOME` y `JAVA_HOME`.
 
 Desde la raíz del repositorio:
 
@@ -91,10 +91,10 @@ git clone https://github.com/naravena/Proyecta-Ensayo.git
 cd Proyecta-Ensayo
 rustup target add aarch64-linux-android
 cargo test -p proyecta-songbook-store --locked
-npm ci
-npm run android:init
+bun install --frozen-lockfile
+bun run android:init
 python scripts/configure-android.py
-npm run android:apk
+bun run android:apk
 ```
 
 El proyecto Android se genera con la versión fijada de Tauri CLI y se configura con el script versionado; no se guardan rutas de una máquina en Git. La APK aparece bajo `src-tauri/gen/android/app/build/outputs/apk/`.
@@ -113,9 +113,17 @@ Las pruebas del núcleo se mantienen en el repositorio de Proyecta y cubren tran
 
 ```sh
 cargo build -p proyecta-songbook-store --example browser_bridge --locked
-npm ci
-npx playwright install chromium
+bun install --frozen-lockfile
+bunx playwright install chromium
 node tests/smoke.mjs
 ```
 
 El adaptador del navegador es exclusivo de las pruebas; la APK utiliza comandos Tauri. Estas comprobaciones no sustituyen las pruebas del selector de archivos ni de la LAN en Android real.
+
+## Tiempo del workflow Android
+
+Los jobs `domain` y `apk` se ejecutan en paralelo. Comprueba que ambos terminan correctamente antes de distribuir la APK: el artefacto puede estar disponible aunque las pruebas fallen.
+
+Bun instala las dependencias con `bun.lock`; Node 22 sigue ejecutando Tauri, las pruebas y las herramientas que lo requieren. La caché ARM64 de Rust está separada de las pruebas, y Gradle tiene caché y ejecución paralela activadas. No se modifica la firma ni el perfil release de Rust.
+
+El objetivo de 3–4 minutos es una estimación con cachés calientes, pendiente de medir en GitHub Actions. La compilación fría puede tardar más. `tools/turso` conserva npm y su lockfile independiente; las referencias npm de `docs/REDISENO.md` documentan comprobaciones históricas.
