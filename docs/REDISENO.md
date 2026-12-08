@@ -73,50 +73,51 @@ incluyendo horizontal, teclado, áreas de sistema y texto 200 %. Validar foco,
 objetivos táctiles, contraste y Atrás; smoke real verde o limitación previa
 reproducida y explícita. No rediseñar todas las pantallas en esta fase.
 
-### Fase 2 · Canciones y gestión de archivos — no iniciada
+### Fase 2 · Canciones, editor y archivos — completada
 
 Dependencia: fase 1; decisiones sobre filtro, selección y formatos.
 
-- [ ] Adaptar lista, búsqueda, vacíos/sin resultados, alta y menú de acciones.
-- [ ] Reubicar importación/exportación actuales sin modificar deduplicación ni perder notas/campos.
-- [ ] Decidir explícitamente si se implementan filtro En repertorios, exportación individual/ChordPro y previsualización; si no, no mostrarlos como disponibles.
+- [x] Adaptar lista, búsqueda, vacíos/sin resultados, alta y menú de acciones.
+- [x] Reubicar importación/exportación actuales sin modificar deduplicación ni perder notas/campos.
+- [x] Implementar filtro En repertorios y exportación JSON individual; posponer exportación ChordPro y previsualización, sin acciones ficticias.
+- [x] Implementar el editor de campos existentes en esta fase por petición expresa, con validación y errores sin perder el borrador.
 
 Salida: CRUD/búsqueda/escape de importados sin regresiones, JSON reimportable,
 duplicados conservados y cancelación sin cambios; selección/errores de archivo
 en Android real. Claro/oscuro y ambos tamaños, también con lista vacía.
 
-### Fase 3 · Lector y editor — no iniciada
+### Fase 3 · Lector e integración con edición — completada
 
 Dependencias: fases 1–2, navegación y preservación de campos.
 
-- [ ] Adaptar lector, transposición, restaurar, acordes y tamaño sin duplicar reglas Rust.
-- [ ] Adaptar editor nuevo/existente, validaciones/errores y borrador conservando acordes generales, notas y versión base cloud.
-- [ ] Cubrir ChordPro por sílaba, líneas legacy/monospace, acordes largos y letra grande sin desalinear texto.
+- [x] Adaptar lector, transposición, restaurar, acordes y tamaño sin duplicar reglas Rust.
+- [x] Verificar integración del editor de fase 2 con el lector; conservar contexto, notas y versión base cloud.
+- [x] Cubrir ChordPro por sílaba, líneas legacy/monospace, acordes largos y letra grande sin desalinear texto.
 
 Salida: ±12/restaurar no cambian original; edición de original solo al guardar
 editor; foco/teclado/Atrás correctos y sin pérdida de campos. Matriz responsive
 y temas; smoke real de transporte y edición.
 
-### Fase 4 · Repertorios y lector tablet — no iniciada
+### Fase 4 · Repertorios y uso durante el ensayo — completada
 
 Dependencias: fase 3 y componentes adaptativos de fase 1.
 
-- [ ] Adaptar gestión local y panel tablet simultáneo sin cambiar persistencia.
-- [ ] Mantener repetidas, UUID de aparición, orden y anterior/siguiente; decidir arrastre y alternativa accesible.
-- [ ] Si se aprueba flujo nuevo, añadir desde lector eligiendo repertorio y tono actual u original por nueva aparición.
+- [x] Adaptar gestión local y completar el uso del panel tablet de fase 3 sin cambiar persistencia.
+- [x] Mantener repetidas, UUID de aparición, orden y anterior/siguiente; reordenación mediante botones accesibles, sin arrastre.
+- [x] Añadir desde lector eligiendo repertorio y tono actual u original por nueva aparición; disponible también desde acciones de canción.
 
 Salida: dos apariciones conservan tonos independientes tras reinicio; guardar
 tono no cambia original ni otra aparición; quitar/ordenar no elimina canción;
 teléfono/tablet, temas, horizontal y texto ampliado.
 
-### Fase 5 · Conectar, conflictos y cierre transversal — no iniciada
+### Fase 5 · Conectar, conflictos y cierre transversal — implementada; Android pendiente
 
 Dependencias: fases 1–4; decisiones N de sincronización/LAN y DTO de comparación.
 
-- [ ] Reorganizar Turso/Wi-Fi/archivo, solo lectura, pendientes, error y desconexión con mensajes fieles al resultado local/remoto.
-- [ ] Preservar elección explícita local/remota; comparación detallada solo con API aprobada y probada; posponer no modifica resolución.
-- [ ] Decidir separadamente guardar ajustes offline, reenvío por reconexión y detección/preconsulta LAN; no anunciarlos si siguen pendientes.
-- [ ] Cerrar matriz de accesibilidad/adaptación, regresión offline, persistencia y actualización conservando datos.
+- [x] Reorganizar Turso/Wi-Fi/archivo, solo lectura, pendientes, error y desconexión con mensajes fieles al resultado local/remoto.
+- [x] Preservar elección explícita local/remota y confirmación de descarte; posponer no modifica resolución. Comparación detallada pendiente de API.
+- [x] Posponer ajustes offline, reenvío garantizado por reconexión y detección/preconsulta LAN; no anunciarlos como implementados.
+- [x] Completar matriz Chromium y regresión local; registrar pruebas Android, accesibilidad y actualización pendientes sin afirmarlas realizadas.
 
 Salida: pruebas Rust separadas, smoke real y pruebas Android de selector/LAN,
 token caducado, falta de red, conflicto con edición/borrado, reintento y
@@ -249,3 +250,410 @@ La simulación de viewport/texto no sustituye esa validación. Tampoco se valida
 Turso real, LAN, plugins de selector/exportación o actualización de una APK.
 La fase 2 debe consumir esta base y rediseñar lista/archivos sin implementar
 funciones N por omisión ni perder campos o datos.
+
+
+## Entrega de fase 2 · 2026-12-08
+
+Punto de partida limpio tras `7abb1d9` y `23030f8`. Se leyeron AGENTS, este plan,
+el inventario y los PNG de canciones, editor, acciones, importación/exportación
+del checkout original. Las referencias del usuario no se mueven ni modifican.
+Por la instrucción expresa de esta fase, se adelanta aquí el editor previsto
+originalmente junto al lector; **no se rediseña el lector ni se inicia fase 3**.
+No se cambia Rust, SQLite, núcleo, locks, firma, credenciales o contratos Tauri;
+no se compila APK ni se lanzan workflows.
+
+### Implementación y responsabilidades
+
+- [catalog.js](../web/catalog.js) usa la biblioteca actual, sin otra copia: filas de título/artista/tono, BPM/compás disponibles, búsqueda, filtro Todas/En repertorios, conteo, vacíos/sin coincidencias y creación flotante. Conserva búsqueda normalizada por título, artista, autor y letra sin distinguir tildes. El filtro consulta las apariciones locales; no cambia repertorios.
+- Cada fila separa apertura y menú accesible. Acciones reales: editar, exportar JSON de esa canción y eliminar con confirmación. «Añadir a repertorio» queda para fase 4; no se muestra como acción disponible. Eliminación usa ID seleccionado, no depende de abrir el lector; solo limpia la lectura si corresponde a la canción borrada.
+- [song-form.js](../web/song-form.js) separa plantilla, validación y construcción explícita del draft. Conserva título obligatorio, artista, autor, tono original, BPM, compás, ChordPro, acordes generales y notas. No inventa controles de modos que descarten borradores. El ID de edición y su versión base se capturan al abrir; no se toman de campos manipulables ni de una biblioteca clonada.
+- [components.js](../web/components.js) aporta un campo nativo compartido con etiqueta, atributos permitidos, valor escapado y error asociado. La ayuda del frontend no sustituye a Rust: errores definitivos se presentan junto a Guardar, manteniendo el formulario. Los campos obligatorios y límites numéricos se señalan localmente.
+- [catalog.css](../web/catalog.css) aplica tokens de fase 1 a filas/chips/FAB, formulario y paneles inferiores. Móvil usa editor de altura disponible; tablet, diálogo centrado. Rejillas autoajustables a tamaño de fuente, scroll de formulario y safe areas; los botones de acción siguen siendo alcanzables en viewport reducido. Un aviso no tapa el botón flotante.
+- [song-files.js](../web/song-files.js) coordina paneles y llamadas al transporte centralizado. Importación mediante input de archivo de WebView, exportación mediante `plugin:dialog|save` y `plugin:fs|write_text_file`, tal como los contratos actuales. Errores/cancelación permanecen en el panel para reintentar; el selector no se anuncia como guardado completado.
+- [controller.js](../web/controller.js) conserva coordinación y guards. Guardar muestra estado ocupado y evita doble envío. Cierre/Escape se bloquean durante escrituras/selección nativa pendiente para no perder la vista de resultado; tras fallo se puede cancelar o corregir y reintentar.
+
+### Datos, sincronización y diferencias funcionales
+
+- Importar conserva límite de 16 MB y el contrato `import_mobile_songs`:
+  JSON de Proyecta/Songbook y ChordPro, alta aditiva y duplicados omitidos.
+  No se copia el texto del diseño que promete revisar/sobrescribir títulos.
+  El resumen muestra importadas y omitidas; un error no sustituye la biblioteca.
+- Exportación completa e individual **solo JSON**. Rust genera el documento
+  actual; para la individual se selecciona por UUID sobre ese documento, sin
+  modificar ni reconstruir campos de la canción. Nunca incluye repertorios ni
+  configuración/token. ChordPro exportado requeriría serializador y decisión
+  de formato: no hay botón sin implementar.
+- El editor sigue usando `save_mobile_song` y `baseCloudVersion`, con las
+  reglas Rust existentes de conservación de ID y metadatos de origen. Se
+  mantiene la detección de edición antigua/conflicto; no se añade overwrite
+  incondicional ni se recalcula la base justo antes de guardar.
+- Mensajes distinguen guardado del dispositivo, envío pendiente y conflicto
+  que requiere revisión. La sincronización existente sigue separada; no se
+  afirma que un cambio ya fue enviado solo porque se guardó localmente.
+- Corregida una regresión potencial señalada en fase 0: si guardar concluye
+  pero falla consultar después el estado cloud, se conserva el éxito local y
+  se muestra la advertencia. No queda un alta aparentemente fallida que invite
+  a duplicarla al reintentar. Esto no cambia las reglas/cola de sincronización.
+
+### Comprobaciones realizadas
+
+- `cargo build -p proyecta-songbook-store --example browser_bridge --locked`:
+  correcto; solo compila puente de pruebas.
+- `node --check` de todos los módulos web y del smoke: correcto.
+- `node tests/smoke.mjs`: PASS y código 0 con Rust/SQLite reales. Los errores
+  de URL, canción sin letra y JSON inválido son rechazos deliberados esperados.
+- CRUD y búsqueda anteriores siguen pasando. Nuevos casos: acciones desde
+  lista, filtro de repertorios, título/artista/letra sin tildes y sin resultados;
+  título requerido y error Rust que conserva el borrador; campos completos,
+  UUID y metadatos de origen tras editar; doble submit; base capturada aunque
+  el estado de presentación cambie mientras está abierto; fallo de consulta
+  cloud posterior a guardado sin duplicar; ninguna canción/repertorio ajeno
+  cambia. La actualización de versión de presentación se simula; no se prueba
+  una red Turso real en el navegador.
+- Importación por input real del navegador de JSON y ChordPro; JSON inválido
+  sin cambio de datos y reintento; reimportación de exportado omite duplicados
+  sin sobrescribir; metadatos de origen conservados. Exportación completa e
+  individual coincide con Rust y carece de repertorios; cancelación no escribe,
+  fallo de escritura se muestra y permite reintento. Los plugins de selector
+  y escritura nativos se simulan en el smoke, escribiendo solo al temporal de
+  pruebas; **no son validación del selector Android**.
+- Matriz de listado/editor en 390×844, 1200×917 y horizontal 740×360, claro y
+  oscuro y texto al 200 %. Se detectó y corrigió un desbordamiento de etiqueta
+  en la rejilla de tres campos al ampliar texto. Capturas locales de listado,
+  editor y paneles inspeccionadas; pruebas de desbordamiento y cancelación de
+  borrador sin cambios en SQLite.
+- Servidor de pruebas actualizado solo con nombres exactos de los nuevos
+  módulos/CSS. Sigue rechazando rutas ajenas; sin servir carpetas arbitrarias.
+- Suites Rust del dominio/almacén sin repetir: no se modificó código Rust y
+  estaban verdes en fase 0; el smoke usa el dominio y SQLite reales.
+
+### Pendiente de Android real y límites
+
+- Abrir/cancelar el selector de importación de WebView, archivos de proveedores
+  locales/nube y lectura de sus URI; permisos y selección de extensiones.
+- Elegir destino JSON en SAF con el plugin de guardar, comprobar escritura y
+  cancelación, falta de permisos/espacio y posterior reimportación en Android.
+- Teclado IME, insets reales, orientación, fuente Android, scroll/foco y acceso
+  a Guardar/Cancelar en teléfono/tablet. Cambiar viewport en Chromium no prueba
+  teclado ni barras de sistema del dispositivo.
+- Red Turso, token caducado y conflictos concurrentes reales siguen fuera de
+  esta prueba de navegador; la cola y resolución Rust no se han modificado.
+- ChordPro de salida, previsualización de duplicados y añadir desde acciones a
+  repertorio quedan pendientes explícitos; el lector, tablet de doble panel y
+  conexión mantienen su alcance de fases 3–5.
+
+
+## Entrega de fase 3 · 2026-12-08
+
+Se conserva íntegramente el trabajo sin commit de fase 2 observado al comenzar.
+Se releen AGENTS, este plan y los lectores móvil/tablet del checkout original.
+Solo se adapta el lector y su integración con edición/navegación. No se toca
+Rust, dependencia del núcleo, locks, persistencia, importación o contratos
+Tauri; tampoco APK ni workflows. La gestión de repertorios continúa en fase 4.
+
+### Presentación y responsabilidades
+
+- [reader.js](../web/reader.js): título, artista/autor, BPM/compás disponibles,
+  secciones, letra, acordes generales y notas; controles separados de contenido.
+  Muestra tono original y tono de lectura junto al desplazamiento en semitonos.
+  Si falta el tono, «Sin tonalidad» y explicación explícita, sin inferir del
+  primer acorde; los acordes aún pueden transportarse mediante Rust.
+- [charts.js](../web/charts.js): renderizado escapado de unidades ChordPro y
+  líneas planas separado de controles/navegación. Las líneas importadas `//`
+  conservan sus espacios y monospace, incluidos sus marcadores, para no mover
+  columnas respecto a la letra. Las unidades ChordPro no se parten: ante una
+  línea larga, scroll horizontal dentro de la sección, accesible con teclado.
+- [reader.css](../web/reader.css): tokens compartidos, claro/oscuro, rejillas
+  flexibles y controles de al menos 48 px. Herramientas y anterior/siguiente
+  permanecen en el flujo, no como paneles superpuestos que tapen la letra,
+  especialmente en horizontal o al 200 %. Tamaño del lector ahora expresado
+  en rem a partir de la preferencia existente 16–34, respetando además el
+  tamaño raíz del sistema; A−/A+ tienen límites visibles.
+- Tablet desde 1000 px muestra repertorio y lector en paralelo. El panel
+  permite **solo navegar** a una aparición real por UUID, incluidas repetidas;
+  indica tonalidad original y desplazamiento guardado, no calcula otro tono
+  en JS. Gestionar, ordenar, crear apariciones y añadir desde lector siguen
+  en fase 4; no hay controles ficticios para ello.
+- El botón existente de guardar tono en repertorio conserva su operación
+  real. Se distingue «guardado en esta aparición» del desplazamiento de
+  lectura; cambiarlo sin guardar no cambia la aparición ni otra repetida.
+  Tras guardar se actualiza el indicador, sin editar el tono original.
+
+### Asincronía y retorno de edición
+
+[controller.js](../web/controller.js) solicita siempre `mobile_rehearsal_view`
+con ID y semitonos desde la biblioteca original del almacén. Cada cambio usa
+un contexto nuevo y un número de petición; descarta resultados y errores de
+peticiones antiguas. No se acumulan transportes ni se añade teoría musical en
+JavaScript. Abrir edición invalida lecturas pendientes. Cerrar/cancelar o guardar
+vuelve a solicitar la vista del contexto vigente; conserva canción, aparición,
+semitonos, ajustes de visualización y posición de scroll disponible, incluyendo
+el desplazamiento horizontal de cada sección. La edición mantiene su ID/base
+cloud y formulario de fase 2. Borrar la canción sigue saliendo del lector.
+
+### Validación
+
+- `node --check` de módulos web y smoke, sin errores de sintaxis.
+- `cargo build -p proyecta-songbook-store --example browser_bridge --locked`
+  correcto. Esperó un bloqueo temporal de caché Cargo y terminó correctamente;
+  no se alteraron otros procesos ni se construyó una APK.
+- `node tests/smoke.mjs`: PASS y salida 0 con núcleo Rust y SQLite reales.
+  Se mantiene la cobertura previa de fases 1–2 y se añade:
+  - dos subidas con respuestas retrasadas fuera de orden; prevalece la última;
+  - subir/bajar/restaurar desde original y desplazamiento visible;
+  - acordes ChordPro extendidos, bajo y solfeo y texto HTML importado escapado;
+  - líneas `//` existentes, espacios `pre` y tipografía monospace;
+  - ocultar acordes deja la letra Rust intacta; A+/A− cambian tamaño y restauran;
+  - ausencia de tonalidad no se convierte en el primer acorde al transportar;
+  - abrir/cancelar edición conserva lectura y datos; guardar notas conserva
+    la transposición temporal, letra original y tonalidad persistida;
+  - navegación tablet entre dos apariciones de la misma canción con tonos
+    guardados diferentes, y transposición temporal sin escrituras;
+  - móvil 360×740, horizontal 740×360 y tablet 1200×917, ambos temas, texto raíz
+    al 200 %, sin desbordamiento de página y controles alcanzables.
+- Capturas locales de lector móvil claro y tablet oscuro inspeccionadas; los
+  recursos nuevos se añaden a la lista exacta del servidor de pruebas, sin
+  ampliar el acceso a otras carpetas.
+- No se modifican reglas musicales ni Rust, por lo que no se repiten suites
+  completas: las comprobaciones anteriores ejercitan el núcleo real fijado.
+
+Pendiente de Android real: insets y barras de sistema/gestos, escala de fuente
+Android, navegación táctil y lector de pantalla en WebView, teclado del editor
+y retorno tras rotación/recreación de actividad. Chromium con tamaños/tema
+simulados no verifica esas condiciones. Sigue pendiente la gestión integral
+de repertorios de fase 4 y los flujos de conexión de fase 5.
+
+
+## Entrega de fase 4 · 2026-12-08
+
+Se conservan los cambios existentes sin commit de fases 2–3. Se releen AGENTS,
+este plan y los diseños de repertorios y paneles para añadir canciones, incluidos
+los dos PNG de añadir cuyo nombre no correspondía a su estado visual. La
+instrucción actual resuelve la interacción: marcado guarda transporte actual;
+desmarcado añade con 0 st desde original. No se inventa una tonalidad.
+
+### Preparar y utilizar un repertorio
+
+- [setlists.js](../web/setlists.js) separa listado, formulario y panel de añadir.
+  El listado presenta nombre/fecha/conteo, creación y vacío, con aviso de que
+  repertorios y tonos son locales y aún no se sincronizan. Edición se mantiene
+  en diálogo adaptativo, no mediante autoguardado: es una adaptación deliberada
+  del diseño de selección en pantalla para conservar Guardar/Cancelar claros.
+- Nombre y fecha se editan en un borrador separado (`editingSetlist`); añadir,
+  quitar y ordenar allí no alteran SQLite hasta Guardar. Abrir una aparición
+  guarda primero, como indica la ayuda. Formulario vacío permite crear un
+  repertorio sin canciones y explica cómo añadirlas; sin cancionero se invita
+  a crear/importar canciones. Fallos de guardado mantienen los datos.
+- Subir, bajar, quitar, abrir y seleccionar usan UUID de aparición. La posición
+  solo sirve para calcular destino o mostrar numeración, no es identidad. Se
+  añade un UUID nuevo incluso si la canción ya está presente. No se incorpora
+  arrastre: botones de al menos 48 px, nombres accesibles y límites mantienen
+  una alternativa operable con teclado y táctil.
+- Se distinguen quitar una aparición (no toca la canción), eliminar repertorio
+  (no toca canciones ni otros repertorios) y eliminar canción (Rust limpia sus
+  referencias en todos los repertorios). Eliminar repertorio requiere confirmar;
+  Cancelar la confirmación devuelve al borrador, sin perder nombre/fecha/orden.
+- [reader.js](../web/reader.js) conserva su implementación única, anterior/
+  siguiente, posición y navegación tablet de fase 3. Añadir a repertorio abre
+  un panel con destino y elección explícita original/transportado. El tono
+  mostrado procede de una vista Rust solicitada para el contexto capturado,
+  incluso si acaba de cambiar la transposición.
+- El mismo panel se reutiliza desde el menú de acciones del cancionero, donde
+  parte del original (0 st). Sin repertorios explica el estado y permite abrir
+  creación; tras guardar se vuelve a abrir Añadir para escoger el nuevo destino.
+- Al confirmar, [controller.js](../web/controller.js) busca el destino en la
+  biblioteca vigente, clona solo ese repertorio y añade la aparición nueva,
+  preservando entradas existentes y sus tonos. Reutiliza `save_mobile_setlist`;
+  no cambia contratos Tauri ni introduce otra persistencia. La biblioteca Rust
+  valida nombre, referencias existentes, límites de transporte y UUID únicos.
+- Guards de acción/envío impiden altas dobles; un error permanece junto a la
+  acción con destino/elección conservados para reintentar. No se comunica envío
+  cloud de repertorios: todos los mensajes son explícitamente locales.
+- [setlists.css](../web/setlists.css) reutiliza tokens y temas para lista,
+  formulario y panel. Se usa una etiqueta `for` explícita para los selectores,
+  en vez de incluir texto de opciones en el nombre accesible. Se corrigió el
+  desbordamiento de la cabecera con texto ampliado y ventana estrecha.
+
+### Comprobaciones de fase 4
+
+- `node --check` de todos los módulos web y smoke, correcto.
+- `node tests/smoke.mjs`: PASS y código 0, conserva casos de fases anteriores
+  con Rust/SQLite reales y añade:
+  - cancelación de borrador sin escrituras, nombre y fecha persistidos;
+  - añadir dos apariciones de la misma canción con IDs diferentes;
+  - guardar +1 st solo en una, y añadir desde lector a +2 st eligiendo original
+    (0) o transportado (+2), sin cambiar la canción ni otras apariciones;
+  - envío doble simultáneo produce una única aparición adicional;
+  - fallo de transporte simulado conserva destino/opción y permite reintento;
+  - menú del cancionero usa el panel común y guarda en el destino elegido sin
+    tocar otros repertorios; mensaje sin destinos cuando aún no existen;
+  - anterior desactivado en la primera, siguiente en la última, posición y
+    navegación real por apariciones, incluidas repetidas;
+  - reordenar dos veces por UUID y quitar solo una aparición; nada cambia en
+    SQLite hasta guardar, y se conservan IDs/tonos de las restantes;
+  - **reinicio real del proceso Rust**: se espera su cierre, se vuelve a abrir
+    la misma SQLite y se compara la biblioteca completa; el harness detiene
+    antes la página/IPC para no enviar peticiones a un stdin cerrado; después
+    se vuelve a abrir la interfaz y se verifican fecha y orden/IDs. No es solo recarga de página;
+  - borrar canción elimina únicamente esa canción y todas sus referencias,
+    manteniendo las otras apariciones; borrar repertorio conserva canciones
+    y otros repertorios; cancelar la confirmación conserva el borrador.
+- Lista/formulario: móvil 360×740, horizontal 740×360, tablet 1200×917, ambos
+  temas y texto al 200 %, sin desbordamiento del formulario y con Guardar
+  alcanzable. Capturas locales de listado, formulario y panel inspeccionadas.
+- Servidor de pruebas solo incorpora los nombres exactos de los nuevos
+  recursos públicos. No cambia su restricción de rutas.
+- No se cambia Rust, SQLite/esquema, núcleo, locks, firma ni credenciales.
+  La integridad musical y de repertorios sigue en Rust. No se repiten suites
+  completas sin cambios Rust: el smoke ejerce el nuevo flujo y la persistencia
+  real, incluido cierre/reapertura del proceso.
+
+Pendiente de Android real: reinicio de la actividad/dispositivo Android y
+actualización de APK conservando datos, insets, teclado, escala del sistema y
+lector de pantalla en WebView. El reinicio automatizado prueba el proceso Rust
+con SQLite, no equivale a instalar/reiniciar Android. No se compila APK ni se
+lanzan workflows. Fase 5 (conexión/conflictos) no se inicia.
+
+
+## Entrega de fase 5 y cierre del rediseño · 2026-12-08
+
+Se conservan los cambios existentes de fases 2–4. Se releen AGENTS, este plan y
+los PNG de Conectar, descarga Wi-Fi y conflicto. No se toca el núcleo, la APK,
+los workflows, los contratos Tauri de producción, SQLite/esquema ni las reglas
+Rust de cola/versiones/conflictos. La única modificación Rust de esta fase es
+el adaptador **exclusivo de pruebas** de navegador.
+
+### Conexiones y estados reales
+
+- [connection-view.js](../web/connection-view.js) presenta copia local,
+  configuración guardada (no conectividad), modo envío/consulta, última
+  actualización histórica, operación en curso, cola pendiente, error y
+  conflictos como estados distintos. Nunca deduce conexión actual de una URL
+  guardada ni promete reenvío al volver Internet.
+- [connections.js](../web/connections.js) coordina conexión/descarga inicial,
+  envío, pull sin envío, desconexión y elección de conflicto con los comandos
+  existentes. Una única operación de conexión a la vez en UI, además del guard
+  nativo ya existente. Solo consulta desactiva enviar, manteniendo actualizar.
+  Desconectar mantiene canciones/repertorios y elimina configuración del token.
+- El token solo entra por campo password y argumento transitorio al comando:
+  no se interpola como atributo HTML, no se guarda en estado de presentación,
+  se vacía el campo al enviar y no se devuelve del estado. No se incluyen
+  tokens no vacíos en las nuevas fixtures. Se retira el literal ficticio del
+  smoke anterior. Errores de conexiones se traducen a mensajes controlados,
+  nunca se imprime un error SDK que pudiera contener URL, SQL o credenciales.
+- Actualizar los indicadores no reconstruye los campos que está editando el
+  usuario. Tras error conserva URL/opción de envío; el token se vuelve a pegar
+  deliberadamente si hace falta, no se conserva en otra copia del formulario.
+- Una revisión de biblioteca local impide que un reporte de red atrasado
+  sustituya un guardado posterior: ante cambios durante la petición, relee
+  biblioteca/estado canónicos desde Rust en vez de aplicar la instantánea vieja.
+  Los números de operación protegen también los resultados. No hay otra cola
+  JS ni una resolución de conflictos musical alternativa.
+- Los errores de fondo quedan visibles en Conectar y resumidos junto a la
+  copia local, sin inundar de avisos; no se ocultan como si hubiera éxito.
+  Guardar localmente y fallar después al consultar estado no convierte el
+  guardado en un fracaso que invite a repetir el alta.
+
+### Conflictos y Wi-Fi
+
+- Revisar conflicto abre un panel con el título y el estado de borrado remoto
+  reales. «Decidir después» no resuelve nada. Elegir local prepara la operación
+  para un futuro envío; elegir compartida exige confirmar que se descartan los
+  cambios locales, o que se borrará la canción local y sus apariciones si el
+  grupo la eliminó. Se aplica `resolve_cloud_conflict` de Rust y se muestra el
+  resultado real. Un fallo mantiene la elección y permite reintentar.
+- No se inventan diferencias de letra/notas/BPM: `ConflictSummary` solo trae
+  ID/título/borrado. La comparación detallada de Figma requiere un nuevo DTO
+  seguro y queda pendiente; no se exponen `CloudConfig` ni credenciales.
+- Wi-Fi usa el enlace Escenario y el cliente Rust sin cambios: HTTP a IP local/
+  privada, rol stage y clave válida, sin proxies/redirecciones, timeout y
+  16 MB. Se explican enlace caducado y PC incompatible. No se hace descubrimiento
+  ni se muestra un conteo previo inventado. El resultado sí usa importadas/
+  omitidas devuelto por Rust, sin sobrescribir duplicados ni enviar al PC.
+- El enlace no se copia al HTML/estado para restaurarlo ni se imprime en error;
+  se limpia tras éxito. La importación LAN puede alimentar la cola Turso ya
+  existente si el usuario habilitó envío: esa sincronización es independiente
+  y no convierte Wi-Fi en envío bidireccional al PC.
+
+### Validación final
+
+- `cargo test -p proyecta-turso-sync --features local-tests --lib --locked`:
+  **2 pruebas correctas**.
+- En una invocación separada, `cargo test -p proyecta-songbook-store --locked`:
+  **8 pruebas correctas**, 0 doc-tests. Nunca se unifican los motores nativos.
+- `cargo build -p proyecta-songbook-store --example browser_bridge --locked`
+  y sintaxis JS de todos los módulos/smoke: correctos.
+- `node tests/smoke.mjs`: PASS y código 0, con regresión de fases 1–4 y nuevos
+  casos de configuración guardada sin asumir conectividad, solo consulta,
+  pull sin envío, exclusión de operaciones simultáneas, error/reintento sin
+  pérdida, desconexión conservando datos y reporte atrasado tras edición.
+- [browser_bridge.rs](../crates/songbook-store/examples/browser_bridge.rs)
+  añade instantáneas de prueba y usa `accept_cloud`, `merge_cloud`,
+  `pending_songs`, `acknowledge_cloud`, `resolve_cloud` y `disconnect_cloud`
+  reales sobre SQLite temporal. No llama Turso ni contiene un token no vacío.
+  El comando de fixture no está registrado en Tauri/APK.
+- Conflictos de pruebas: copia local conservada y operación preparada, posponer
+  y cancelar sin mutar, y versión compartida eliminada que limpia referencias.
+  Errores de red y tiempos de respuesta se simulan; no hay escrituras en datos
+  del grupo. La conexión válida del puente omite autenticación/TLS remota:
+  demuestra estado/recorridos, **no validez de un token ni conectividad Turso**.
+- Wi-Fi de prueba simula el transporte y pasa el archivo al importador Rust;
+  comprueba fallo de enlace caducado, conservación de datos y reintento aditivo.
+  No afirma haber probado HTTP/LAN real desde Chromium. Las restricciones del
+  cliente Tauri no se han relajado ni reimplementado en JS.
+- Recorridos completos ejercitados: buscar→leer→transportar; editar→guardar→
+  pendiente→sincronizar; preparar repertorio→ensayar; error→datos conservados→
+  reintentar. Continúan pasando persistencia tras reinicio real del proceso,
+  UUID/tonos independientes y selectores simulados de archivo de fases previas.
+- Conectar y diálogos: 360×740, 740×360 horizontal, 1200×917, claro/oscuro y
+  texto al 200 %, sin desbordamiento de página. Capturas locales de pantalla
+  y conflicto inspeccionadas; se reutilizan componentes/tokens existentes.
+- Recursos nuevos limitados a la allowlist exacta del servidor de pruebas.
+  Comprobación de enlaces documentales y `git diff --check` correctas.
+
+### Estado de fases y diferencias justificadas frente a Figma
+
+| Fase | Estado de implementación | Desviación o validación restante |
+| --- | --- | --- |
+| 0 | Terminada | Referencias locales inventariadas; siguen fuera de la ruta canónica/versionado |
+| 1 | Terminada | Tokens M3 aproximados a las exportaciones, sin dependencias ni extracción exacta de Figma; pruebas de sistema Android pendientes |
+| 2 | Terminada | Editor con todos los campos, incluidos acordes generales; exportación JSON completa/individual, no ChordPro; importación omite duplicados, sin revisión/sobrescritura inventada |
+| 3 | Terminada | Transporte Rust; sidebar muestra original+desplazamiento, sin transpositor JS. Líneas largas usan scroll horizontal para mantener alineación |
+| 4 | Terminada | Edición de repertorio en diálogo con Guardar/Cancelar, no autoguardado inline. Botones accesibles de ordenación, sin arrastre |
+| 5 | Terminada en código y pruebas locales | Guardar+descargar, no guardar ajustes offline; sin detector PC/conteo previo ni promesa de reenvío automático; comparación detallada de conflicto pendiente de API |
+
+Se preservan operaciones reales y reglas actuales frente a textos/acciones de
+Figma que todavía exigirían funciones nuevas. No se abre otro rediseño para
+completarlas ni se presentan como disponibles.
+
+### Lista de comprobaciones Android pendientes
+
+- [ ] Instalar **como actualización** sobre la misma app/firma y verificar que
+  canciones, repertorios, UUID/tonos y configuración sobreviven. No desinstalar
+  una copia con datos importantes: los repertorios aún no se exportan.
+- [ ] Reiniciar actividad/dispositivo, rotar y comprobar teclado, gestos, áreas
+  del sistema, fuente ampliada, foco, TalkBack y tablet real en ambos temas.
+- [ ] Selector WebView de importación y SAF de exportación, cancelación,
+  proveedores de archivos, permisos/espacio y reimportación del JSON.
+- [ ] En una base **de pruebas**, conexión TLS, token de lectura, escritura,
+  caducado/revocado, sin red y reintento; comparar cola antes/después.
+- [ ] Con dos clientes de prueba, conflictos de edición/borrado y ambas
+  elecciones explícitas, sin alterar canciones reales del grupo.
+- [ ] En la Wi-Fi real, PC encendido/apagado, mismo punto de acceso, enlace
+  Escenario actual/caducado/control incorrecto y disponibilidad offline.
+- [ ] Confirmar que token/enlace no aparecen en registros, estado/exportaciones
+  ni copias automáticas; el aislamiento privado existente no se declara cifrado
+  adicional con Keystore.
+
+### Generar y probar la APK (acción del usuario)
+
+1. Guardar/publicar estos cambios en una rama de GitHub. El workflow solo puede
+   compilar código publicado; no incluye modificaciones locales sin commit.
+2. Abrir **Actions → Proyecta Ensayo · APK Android**, elegir esa rama y **Run
+   workflow**. Mantener la firma de pruebas existente y una copia duradera de
+   su clave; la caché temporal no sustituye esa copia.
+3. Descargar `Proyecta-Ensayo-Android-arm64-preview`, extraer la APK e instalar
+   sobre la versión anterior compatible, sin borrar datos.
+4. Recorrer la lista Android anterior con datos/base de prueba antes de usar
+   la APK en el ensayo del grupo. No se ha compilado APK ni lanzado workflows
+   desde esta sesión.

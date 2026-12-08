@@ -4,24 +4,19 @@ import { loading, message } from './components.js';
 import { shell } from './shell.js';
 import { notify, showActivity, applyTheme, showDialog, closeDialog, confirmDelete } from './feedback.js';
 import { navigate, openReader, goBack, installNavigation } from './navigation.js';
-import { cloudHint, songById, songList, screenMarkup, readerMarkup, songEditorMarkup, setlistEditorMarkup } from './screens.js';
+import { syncCloud as synchronize, connectCloud, disconnectCloud, downloadSongs, reviewConflict, chooseConflict, resolveConflict, updateConnectionUI } from './connections.js';
+import { screenMarkup } from './screens.js';
+import { setlistEditorMarkup, addToSetlistMarkup, newOccurrence, moveOccurrence } from './setlists.js';
+import { readerMarkup } from './reader.js';
+import { songById, songList, songActionsMarkup } from './catalog.js';
+import { songEditorMarkup, songDraft, validateSongForm } from './song-form.js';
+import { importPanel, exportPanel, saveExport, importSelectedFile } from './song-files.js';
 const root = document.querySelector('#app');
 const modal = document.querySelector('#modal');
 
 async function refreshCloudStatus() { state.cloudStatus = await invoke('get_cloud_status'); }
 
-async function syncCloud(push=false,quiet=false) {
-  if(state.syncing || state.busy || !state.cloudStatus.configured || modal.open || (quiet && !push && document.activeElement?.matches('input,textarea,select'))) return;
-  state.syncing=true;
-  showActivity('Sincronizando…');
-  try {
-    const result=await invoke('sync_cloud',{push}); state.library=result.library; state.cloudStatus=result.status;
-    if(!modal.open && !state.reader && !document.activeElement?.matches('input,textarea,select')) render();
-    if(!quiet) notify(state.cloudStatus.conflicts.length ? 'Hay cambios de otros dispositivos que debes revisar en Conectar.' : `${result.sent} cambios enviados; cancionero actualizado.`);
-    if(result.sent>0 && state.cloudStatus.pending>0 && state.cloudStatus.writeEnabled) setTimeout(()=>syncCloud(true,true),500);
-  } catch(error) { if(!quiet || push) notify(String(error)); }
-  finally { state.syncing=false; showActivity();try { await refreshCloudStatus(); } catch {} if(state.tab==='connect' && !modal.open && !state.reader && !document.activeElement?.matches('input,textarea,select'))render(); }
-}
+function syncCloud(push=false, quiet=false) { return synchronize(push, quiet, render); }
 
 function setlistEditor(setlist = null) {
   state.editingSetlist = setlist ? structuredClone(setlist) : { id: crypto.randomUUID(), name: '', date: '', entries: [] };
@@ -38,7 +33,10 @@ async function mutate(command, args) {
   try {
     const result = await invoke(command, args);
     state.library = result.library || result;
-    await refreshCloudStatus();
+    state.libraryRevision++;
+    state.mutationWarning = '';
+    try { await refreshCloudStatus(); }
+    catch { state.mutationWarning = 'No se pudo consultar el estado de sincronización; el guardado local está confirmado.'; }
     if (state.cloudStatus.configured && state.cloudStatus.writeEnabled && songWrites.has(command)) {
       setTimeout(() => syncCloud(true, true), 300);
     }
@@ -46,108 +44,204 @@ async function mutate(command, args) {
   } finally { state.busy = false; showActivity(); }
 }
 
-async function importFile() {
-  const input = document.createElement('input'); input.type = 'file'; input.accept = '.json,.cho,.pro,.chordpro,.chord,.crd,text/plain,application/json';
-  input.addEventListener('change', async () => { const file = input.files[0]; if (!file) return; if (file.size > 16*1024*1024) { notify('El archivo supera el límite de 16 MB'); return; } try { const result = await mutate('import_mobile_songs', { content: await file.text(), filename: file.name }); if (result) { render(); notify(`${result.summary.imported} canciones añadidas; ${result.summary.skipped} duplicadas conservadas.`); } } catch (error) { notify(String(error)); } });
-  input.click();
+function savedMessage(id = null) {
+  if (state.cloudStatus.conflicts.some(conflict => conflict.id === id)) {
+    return 'Guardado localmente; revisa el conflicto de esta canción en Conectar antes de enviarla.';
+  }
+  const location = state.cloudStatus.configured && state.cloudStatus.writeEnabled
+    ? 'Guardado localmente; envío pendiente de sincronización.' : 'Guardado en este dispositivo.';
+  return `${location}${state.mutationWarning ? ' ' + state.mutationWarning : ''}`;
 }
-async function exportSongs() {
-  if (!state.library.songs.length) { notify('Todavía no tienes canciones para exportar.'); return; }
-  const content = await invoke('export_mobile_library');
-  const path = await invoke('plugin:dialog|save', { options: { defaultPath: 'cancionero-proyecta.json', filters: [{ name: 'Cancionero JSON', extensions: ['json'] }] } });
-  if (path) { await invoke('plugin:fs|write_text_file', new TextEncoder().encode(content), { headers: { path: encodeURIComponent(path), options: '{}' } }); notify('Canciones exportadas. Incluyen tus notas.'); }
+function deleteSong(id) {
+  if (!songById(id)) throw new Error('La canción ya no está disponible.');
+  state.selectedSongId = id;
+  confirmDelete('Eliminar canción', state.cloudStatus.configured && state.cloudStatus.writeEnabled
+    ? 'Se quitará de este dispositivo y de sus repertorios. La eliminación quedará pendiente de envío al grupo; un conflicto requiere revisión.'
+    : 'Se quitará de este dispositivo y de sus apariciones en repertorios. Las demás canciones se conservan.', 'confirm-delete-song');
+}
+function editSong(id) {
+  const song = songById(id);
+  if (!song) throw new Error('La canción ya no está disponible.');
+  songEditor(song);
+}
+async function addToSetlist(context) {
+  if (!context || !songById(context.id)) throw new Error('La canción ya no está disponible.');
+  const expectedReader = state.reader;
+  const view = await invoke('mobile_rehearsal_view', { id: context.id, semitones: context.semitones });
+  if (state.reader !== expectedReader) return;
+  state.addToSetlist = { songId: context.id, semitones: context.semitones, readingKey: view.key, preferredSetlistId: context.setlistId };
+  showDialog(addToSetlistMarkup(), 'add-to-setlist');
 }
 const actions = {
   theme() { state.dark = !state.dark; localStorage.setItem('ensayo-dark', state.dark); render(); },
   async 'cloud-sync'() { await syncCloud(true); },
   async 'cloud-pull'() { await syncCloud(false); },
-  async 'cloud-disconnect'() { const result=await invoke('disconnect_cloud');state.library=result.library;state.cloudStatus=result.status;render();notify('Desconectado. Las canciones se conservan en este dispositivo.'); },
-  'new-song': () => songEditor(), 'edit-song': () => songEditor(songById(state.reader.id)),
+  'cloud-disconnect': () => disconnectCloud(render),
+  'choose-local': () => chooseConflict(true),
+  'choose-remote': () => chooseConflict(false),
+  'confirm-conflict': () => resolveConflict(render),
+  'new-song': () => songEditor(), 'edit-song': () => editSong(state.reader?.id),
+  'edit-selected-song': () => editSong(state.selectedSongId),
+  'export-selected-song': () => exportPanel(state.selectedSongId),
+  'delete-selected-song': () => deleteSong(state.selectedSongId),
+  'save-export': saveExport,
+  'choose-import'() { const input = document.querySelector('#import-file'); input.value = ''; input.click(); },
+  'all-songs'() { state.inSetlistsOnly = false; render(); },
+  'setlist-songs'() { state.inSetlistsOnly = true; render(); },
   close: closeDialog,
   back() { goBack(render); },
-  'transpose-down'() { state.reader.semitones = Math.max(-12, state.reader.semitones - 1); renderReader(); },
-  'transpose-up'() { state.reader.semitones = Math.min(12, state.reader.semitones + 1); renderReader(); },
-  'reset-key'() { state.reader.semitones = 0; renderReader(); },
+  'transpose-down'() { transposeTo(state.reader.semitones - 1); },
+  'transpose-up'() { transposeTo(state.reader.semitones + 1); },
+  'reset-key'() { transposeTo(0); },
   chords() { state.showChords = !state.showChords; renderReader(); },
-  'font-down'() { state.fontSize = Math.max(16,state.fontSize-2); localStorage.setItem('ensayo-font',state.fontSize); applyTheme(); },
-  'font-up'() { state.fontSize = Math.min(34,state.fontSize+2); localStorage.setItem('ensayo-font',state.fontSize); applyTheme(); },
-  import: importFile, export: exportSongs,
+  'font-down'() { state.fontSize = Math.max(16,state.fontSize-2); localStorage.setItem('ensayo-font',state.fontSize); applyTheme(); renderReader(); },
+  'font-up'() { state.fontSize = Math.min(34,state.fontSize+2); localStorage.setItem('ensayo-font',state.fontSize); applyTheme(); renderReader(); },
+  import: importPanel, export: () => exportPanel(),
   async demo() { const result = await mutate('import_mobile_songs',{filename:'ejemplo.cho',content:'{title: Una luz en el camino}\n{artist: Ejemplo de Proyecta}\n{key: C}\n{tempo: 84}\n{time: 4/4}\n{start_of_verse: Verso 1}\n[C]Una luz en el [Am]camino,\n[F]una voz para [G]seguir.\n{end_of_verse}\n\n{start_of_chorus}\n[F]Hoy volvemos a can[C]tar,\n[Am]juntos al cami[G]nar.\n{end_of_chorus}'}); if (result) { render(); notify('Canción de ejemplo añadida.'); } },
-  'delete-song'() { confirmDelete('Eliminar canción', state.cloudStatus.configured && state.cloudStatus.writeEnabled ? 'Se eliminará del cancionero compartido al sincronizar. Si otro dispositivo la ha cambiado, tendrás que resolver el conflicto.' : 'Se quitará de este móvil y de sus repertorios.', 'confirm-delete-song'); },
-  async 'confirm-delete-song'() { if (await mutate('delete_mobile_song',{id:state.reader.id})) { closeDialog(); state.reader=null; render(); notify(state.cloudStatus.configured && state.cloudStatus.writeEnabled ? 'Eliminación guardada; pendiente de sincronización.' : 'Canción eliminada del móvil.'); } },
+  'delete-song': () => deleteSong(state.reader?.id),
+  async 'confirm-delete-song'() {
+    const id = state.selectedSongId;
+    if (await mutate('delete_mobile_song', { id })) {
+      closeDialog();
+      if (state.reader?.id === id) state.reader = null;
+      render();
+      notify(savedMessage(id).replace('Guardado', 'Eliminación guardada'));
+    }
+  },
   'new-setlist': () => setlistEditor(),
-  'delete-setlist'() { captureSetlist(); confirmDelete('Eliminar repertorio','Las canciones seguirán en tu cancionero.','confirm-delete-setlist'); },
+  'edit-setlist-again': () => drawSetlistEditor(),
+  'add-to-setlist': () => addToSetlist(state.reader),
+  'add-selected-to-setlist': () => addToSetlist({id:state.selectedSongId,semitones:0}),
+  'delete-setlist'() { captureSetlist(); confirmDelete('Eliminar repertorio','Se elimina solo este repertorio y sus apariciones. Las canciones seguirán en tu cancionero.','confirm-delete-setlist','edit-setlist-again'); },
   async 'confirm-delete-setlist'() { if (await mutate('delete_mobile_setlist',{id:state.editingSetlist.id})) { closeDialog(); render(); notify('Repertorio eliminado.'); } },
-  async 'save-key'() { const setlist = structuredClone(state.library.setlists.find(item=>item.id===state.reader.setlistId)); const entry=setlist?.entries.find(item=>item.id===state.reader.entryId); if (!entry) return; entry.semitones=state.reader.semitones; if (await mutate('save_mobile_setlist',{setlist})) notify('Tono guardado solo en este repertorio.'); },
+  async 'save-key'() { const setlist = structuredClone(state.library.setlists.find(item=>item.id===state.reader.setlistId)); const entry=setlist?.entries.find(item=>item.id===state.reader.entryId); if (!entry) return; entry.semitones=state.reader.semitones; if (await mutate('save_mobile_setlist',{setlist})) { renderReader(); notify('Tono guardado solo en este repertorio.'); } },
   'previous-song': () => moveSong(-1), 'next-song': () => moveSong(1),
-  async download() { const url=document.querySelector('#lan-url').value; notify('Conectando con Proyecta…'); const result=await mutate('download_mobile_songbook',{url}); if (result) { state.tab='library'; render(); notify(`${result.summary.imported} canciones descargadas; ${result.summary.skipped} ya estaban en tu cancionero.`); } },
+  download: () => downloadSongs(render),
 };
 function moveSong(delta) { const setlist=state.library.setlists.find(item=>item.id===state.reader.setlistId); const index=setlist?.entries.findIndex(entry=>entry.id===state.reader.entryId); const entry=setlist?.entries[index+delta]; if (entry) { state.reader={id:entry.songId,semitones:entry.semitones,setlistId:setlist.id,entryId:entry.id}; window.scrollTo(0,0); render(); } }
 document.addEventListener('click', async event => {
-  const target=event.target.closest('button'); if (!target || target.disabled || state.busy || state.pendingAction) return;
+  const target=event.target.closest('button'); if (!target || target.disabled || state.busy || state.pendingAction || state.submitting || state.filePending) return;
   state.pendingAction = target.dataset.action || target.dataset.resolveId || 'navigation';
   try {
-    if(target.dataset.resolveId) {
-      const keepLocal=target.dataset.keep==='true';
-      const question=keepLocal ? '¿Conservar tus cambios para enviarlos al grupo al sincronizar?' : '¿Descartar tus cambios locales y usar la versión del grupo?';
-      if(!window.confirm(question)) return;
-      const result=await invoke('resolve_cloud_conflict',{id:target.dataset.resolveId,keepLocal});state.library=result.library;state.cloudStatus=result.status;render();return;
-    }
+    if (target.dataset.reviewConflict) { if (!state.syncing) reviewConflict(target.dataset.reviewConflict); return; }
     if (target.dataset.action && actions[target.dataset.action]) { target.disabled=true; try { await actions[target.dataset.action](); } finally { target.disabled=false; } }
     else if (target.dataset.tab) navigate(target.dataset.tab, render);
+    else if (target.dataset.songMenu) {
+      state.selectedSongId = target.dataset.songMenu;
+      showDialog(songActionsMarkup(state.selectedSongId), 'song-actions');
+    }
+    else if (target.dataset.readerEntry) {
+      const setlist = state.library.setlists.find(item => item.id === state.reader?.setlistId);
+      const entry = setlist?.entries.find(item => item.id === target.dataset.readerEntry);
+      if (entry && songById(entry.songId)) {
+        state.reader = {id:entry.songId, semitones:entry.semitones, setlistId:setlist.id, entryId:entry.id};
+        window.scrollTo(0,0); render();
+      }
+    }
     else if (target.dataset.song) openSong(target.dataset.song);
     else if (target.dataset.setlist) setlistEditor(state.library.setlists.find(item=>item.id===target.dataset.setlist));
-    else if (target.dataset.move !== undefined) { captureSetlist(); const index=Number(target.dataset.move); const other=index+Number(target.dataset.delta); [state.editingSetlist.entries[index],state.editingSetlist.entries[other]]=[state.editingSetlist.entries[other],state.editingSetlist.entries[index]]; drawSetlistEditor(); }
-    else if (target.dataset.remove !== undefined) { captureSetlist(); state.editingSetlist.entries.splice(Number(target.dataset.remove),1); drawSetlistEditor(); }
+    else if (target.dataset.move !== undefined) {
+      captureSetlist(); moveOccurrence(target.dataset.move, Number(target.dataset.delta)); drawSetlistEditor();
+      modal.querySelector(`[data-move="${target.dataset.move}"][data-delta="${target.dataset.delta}"]`)?.focus();
+    }
+    else if (target.dataset.remove !== undefined) {
+      captureSetlist();
+      const index = state.editingSetlist.entries.findIndex(entry => entry.id === target.dataset.remove);
+      if (index >= 0) state.editingSetlist.entries.splice(index, 1);
+      drawSetlistEditor();
+    }
     else if (target.dataset.readEntry) { captureSetlist(); if (!state.editingSetlist.name.trim()) { document.querySelector('#form-error').textContent='Escribe un nombre antes de abrir el repertorio.'; return; } const entry=state.editingSetlist.entries.find(item=>item.id===target.dataset.readEntry); if (await mutate('save_mobile_setlist',{setlist:state.editingSetlist})) { closeDialog(); openSong(entry.songId,{setlistId:state.editingSetlist.id,entryId:entry.id,semitones:entry.semitones}); } }
-  } catch(error) { notify(String(error)); }
+  } catch(error) { const alert = modal.querySelector('#form-error'); if (alert) { alert.textContent = String(error); alert.focus(); } else notify(String(error)); }
   finally { state.pendingAction = null; }
 });
 document.addEventListener('input',event=>{ if(event.target.id==='search') { state.query=event.target.value; document.querySelector('#song-list').innerHTML=songList(); } });
-document.addEventListener('change',event=>{ if(event.target.id==='add-to-set' && event.target.value) { captureSetlist(); state.editingSetlist.entries.push({id:crypto.randomUUID(),songId:event.target.value,semitones:0}); drawSetlistEditor(); } });
+document.addEventListener('change',event=>{ if (event.target.id === 'import-file') importSelectedFile(event.target.files[0], { mutate, render, savedMessage }); if(event.target.id==='add-to-set' && event.target.value) { captureSetlist(); state.editingSetlist.entries.push(newOccurrence(event.target.value)); drawSetlistEditor(); } });
 document.addEventListener('submit',async event=>{
   const formId = event.target.getAttribute('id');
-  if (!['song-form','setlist-form','cloud-form'].includes(formId)) return;
+  if (!['song-form','setlist-form','cloud-form','add-to-setlist-form'].includes(formId)) return;
   event.preventDefault(); if(state.busy || state.submitting) return;
+  const submit=event.target.querySelector('[type=submit]'); if (!submit) return;
   state.submitting = formId;
-  const submit=event.target.querySelector('[type=submit]'); submit.disabled=true;
+  submit.disabled=true;
+  const submitLabel = submit.textContent;
+  if (formId === 'song-form') submit.textContent = 'Guardando…';
+  event.target.setAttribute('aria-busy', 'true');
   try {
     let result;
-    if(formId==='cloud-form') {
-      if(state.syncing) return;
-      const data=new FormData(event.target);
-      state.syncing=true;
-      showActivity('Conectando…');
-      try {
-        const report=await invoke('connect_cloud',{url:String(data.get('url')||''),token:String(data.get('token')||''),writeEnabled:data.get('writeEnabled')==='on'});
-        state.library=report.library;state.cloudStatus=report.status;state.syncing=false;render();notify(`${state.library.songs.length} canciones disponibles. La copia local funciona sin Internet.`);
-      } finally {state.syncing=false; showActivity();}
-      return;
+    if (formId === 'cloud-form') { await connectCloud(event.target, render); return; }
+    if(formId==='song-form') {
+      if (!validateSongForm(event.target)) return;
+      event.target.querySelector('#form-error').textContent = '';
+      result = await mutate('save_mobile_song', {
+        draft: songDraft(event.target, state.editingSongId), baseCloudVersion: state.editingCloudVersion,
+      });
     }
-    if(formId==='song-form') { const data=Object.fromEntries(new FormData(event.target)); data.id=data.id||null; data.bpm=data.bpm ? Number(data.bpm) : null; result=await mutate('save_mobile_song',{draft:data,baseCloudVersion:state.editingCloudVersion}); }
+    else if (formId === 'add-to-setlist-form') {
+      const data = new FormData(event.target);
+      const current = state.library.setlists.find(item => item.id === data.get('setlistId'));
+      if (!current) throw new Error('El repertorio ya no está disponible. Cierra el panel y elige otro.');
+      if (!songById(state.addToSetlist.songId)) throw new Error('La canción ya no está disponible.');
+      const setlist = structuredClone(current);
+      setlist.entries.push(newOccurrence(state.addToSetlist.songId, data.get('keepTransport') === 'on' ? state.addToSetlist.semitones : 0));
+      result = await mutate('save_mobile_setlist', {setlist});
+    }
     else { captureSetlist(); result=await mutate('save_mobile_setlist',{setlist:state.editingSetlist}); }
-    if(result) { closeDialog(); render(); notify(state.cloudStatus.configured && state.cloudStatus.writeEnabled && formId==='song-form' ? 'Guardado localmente; se enviará a Turso.' : 'Guardado en este dispositivo.'); }
-  } catch(error) { const alert=event.target.querySelector('#form-error'); if(alert) alert.textContent=String(error); if(formId==='cloud-form')notify(String(error)); }
-  finally { state.submitting = null; submit.disabled=false; }
+    if(result) {
+      state.submitting = null;
+      closeDialog(); render(); notify(formId === 'song-form' ? savedMessage(state.editingSongId) : formId === 'add-to-setlist-form' ? 'Nueva aparición añadida. Guardada solo en este dispositivo; no se sincroniza.' : 'Repertorio guardado solo en este dispositivo; no se sincroniza.');
+    }
+  } catch(error) { const alert=event.target.querySelector('#form-error'); if(alert) { alert.textContent=String(error); alert.focus(); } if(formId==='cloud-form')notify(String(error)); }
+  finally {
+    state.submitting = null;
+    submit.disabled=false;
+    submit.textContent = submitLabel;
+    event.target.setAttribute('aria-busy', 'false');
+  }
 });
 
+function transposeTo(semitones) {
+  state.reader = { ...state.reader, semitones: Math.max(-12, Math.min(12, semitones)) };
+  renderReader();
+}
+function readPosition() {
+  return { y: window.scrollY, charts: [...document.querySelectorAll('.reader .chart')].map(chart => chart.scrollLeft) };
+}
+function restorePosition(position) {
+  window.scrollTo(0, position.y);
+  document.querySelectorAll('.reader .chart').forEach((chart, index) => { chart.scrollLeft = position.charts[index] || 0; });
+}
+document.addEventListener('dialog-closed', () => {
+  if (state.readerReturn && state.reader?.id === state.readerReturn.id && state.reader?.entryId === state.readerReturn.entryId) {
+    restorePosition(state.readerReturn.position);
+    renderReader();
+  }
+  state.readerReturn = null;
+});
 function render() {
   applyTheme();
   state.readerRequest++;
   if (state.reader) { renderReader(); return; }
   root.innerHTML = screenMarkup();
+  updateConnectionUI();
 }
 async function renderReader() {
   const context = state.reader;
   const request = ++state.readerRequest;
+  const position = readPosition();
+  const focusAction = document.activeElement?.dataset.action;
   if (!songById(context.id)) { state.reader = null; render(); return; }
   try {
     const song = await invoke('mobile_rehearsal_view', { id: context.id, semitones: context.semitones });
     if (state.reader !== context || request !== state.readerRequest) return;
     root.innerHTML = shell(readerMarkup(song, context), { reading: true });
-  } catch (error) { notify(String(error)); }
+    restorePosition(position);
+    if (!modal.open && focusAction) root.querySelector(`[data-action="${focusAction}"]`)?.focus({preventScroll:true});
+  } catch (error) { if (state.reader === context && request === state.readerRequest) notify(String(error)); }
 }
 function songEditor(song = null) {
+  state.readerRequest++;
+  state.readerReturn = state.reader ? { id: state.reader.id, entryId: state.reader.entryId, position: readPosition() } : null;
+  state.editingSongId = song?.id ?? null;
   state.editingCloudVersion = song ? (state.cloudStatus.versions?.[song.id] ?? 0) : null;
   showDialog(songEditorMarkup(song), 'song');
 }
