@@ -657,3 +657,13 @@ completarlas ni se presentan como disponibles.
 4. Recorrer la lista Android anterior con datos/base de prueba antes de usar
    la APK en el ensayo del grupo. No se ha compilado APK ni lanzado workflows
    desde esta sesión.
+
+
+## Integración con main
+
+Se conserva la [revisión inicial de main](design/DIAGNOSTICO_MAIN.md) del commit
+`2cf5bb4`, incluida su línea base adicional de herramientas Turso: fallos
+reportados de parser CRLF y limpieza EBUSY. No se repiten ni se declaran resueltos
+por esta integración documental. El plan de fases implementadas de este archivo
+es el vigente; la numeración del diagnóstico archivado es histórica. Se conserva
+también la regla de exclusión de documentos y referencias incorporada en main.

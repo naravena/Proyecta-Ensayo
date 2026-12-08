@@ -47,3 +47,7 @@ son relativas a la raíz del checkout original, no a este documento.
 Estas carencias no impiden el diagnóstico. La fase 1 se ejecutó después por
 petición expresa: su base y decisiones están en [REDISENO](../REDISENO.md).
 No resuelve ni inventa las variantes específicas que siguen faltando.
+
+
+La [revisión inicial de main](DIAGNOSTICO_MAIN.md) se conserva íntegra como
+evidencia histórica de inventario y diagnóstico, sin reemplazar este plan vigente.

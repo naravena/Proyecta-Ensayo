@@ -14,4 +14,7 @@ Thumbs.db
 /tools/turso/node_modules
 /tools/turso/*.db
 /tools/turso/*.db-*
-/docs/*
+crates/docs/*
+!/docs/design/
+/docs/design/*
+!/docs/design/README.md
