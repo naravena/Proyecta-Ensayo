@@ -9,7 +9,7 @@ on:
       - web/**
       - tests/**
       - package.json
-      - package-lock.json
+      - bun.lock
       - crates/**
       - Cargo.toml
       - Cargo.lock
@@ -21,7 +21,7 @@ on:
       - web/**
       - tests/**
       - package.json
-      - package-lock.json
+      - bun.lock
       - crates/**
       - Cargo.toml
       - Cargo.lock
@@ -48,23 +48,36 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Cache de dependencias Bun
+        uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
       - run: node --check web/app.js
       - run: cargo build -p proyecta-songbook-store --example browser_bridge --locked
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
       - run: node tests/smoke.mjs
 
   apk:
     name: Compilar APK de pruebas · ARM64
-    needs: domain
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: package-lock.json
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Cache de dependencias Bun
+        uses: actions/cache@v5
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -80,6 +93,9 @@ jobs:
         with:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: android-arm64
       - uses: gradle/actions/setup-gradle@v5
       - name: Conservar firma entre APKs de pruebas
         uses: actions/cache@v5
@@ -88,11 +104,11 @@ jobs:
           key: proyecta-ensayo-preview-explicit-key-v1-${{ runner.os }}
       - name: Preparar proyecto Android
         run: |
-          npm ci
-          npm run android:init
+          bun install --frozen-lockfile
+          bun run android:init
           python scripts/configure-android.py
       - name: Compilar APK optimizada y firmada para pruebas
-        run: npm run android:apk
+        run: bun run android:apk
       - name: Preparar descarga
         run: |
           mkdir -p apk
