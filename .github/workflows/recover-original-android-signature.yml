@@ -1,0 +1,52 @@
+name: Recover original Ensayo Android signature
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: original-android-signature-recovery
+  cancel-in-progress: false
+
+jobs:
+  transfer:
+    if: github.repository == 'naravena/Proyecta-Ensayo' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: android-signature-recovery
+    steps:
+      - name: Restore exact original cache (never generate)
+        id: original
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.android/proyecta-ensayo-preview.jks
+          key: proyecta-ensayo-preview-explicit-key-v1-Linux
+          fail-on-cache-miss: true
+      - name: Verify the original signing certificate
+        if: steps.original.outputs.cache-hit == 'true'
+        env:
+          ORIGINAL_STOREPASS: ${{ secrets.ORIGINAL_STOREPASS }}
+        run: |
+          set -euo pipefail
+          test -n "$ORIGINAL_STOREPASS"
+          key="$HOME/.android/proyecta-ensayo-preview.jks"
+          test -s "$key" && test ! -L "$key"
+          chmod 600 "$key"
+          fingerprint="$(keytool -exportcert -keystore "$key" -storepass:env ORIGINAL_STOREPASS -alias androiddebugkey | sha256sum | cut -d' ' -f1)"
+          test "$fingerprint" = ec7beffe8f363dd048d0ae2a8d2980d35663d844d16884cf8107e143044e1128
+          echo "Original certificate verified."
+      - name: Transfer verified keystore directly to the protected secret
+        if: steps.original.outputs.cache-hit == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PROYECTA_RELEASE_ENV_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          reviewers="$(gh api repos/naravena/proyecta/environments/release-candidate --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length')"
+          test "$reviewers" -gt 0
+          known="$(gh secret list --repo naravena/proyecta --env release-candidate --json name --jq 'any(.[]; .name == "ENSAYO_ORIGINAL_KEYSTORE_BASE64")')"
+          test "$known" = false
+          # gh encrypts the value with the destination environment public key.
+          base64 -w0 < "$HOME/.android/proyecta-ensayo-preview.jks" |
+            gh secret set ENSAYO_ORIGINAL_KEYSTORE_BASE64 --repo naravena/proyecta --env release-candidate
+      - name: Clean up
+        if: always()
+        run: rm -f -- "$HOME/.android/proyecta-ensayo-preview.jks"
