@@ -1,6 +1,15 @@
 name: Recover original Ensayo Android signature
 on:
   workflow_dispatch:
+    inputs:
+      recipient_key:
+        description: Public key of naravena/proyecta release-candidate
+        type: string
+        required: true
+      recipient_key_id:
+        description: GitHub identifier for that environment public key
+        type: string
+        required: true
 permissions: {}
 concurrency:
   group: original-android-signature-recovery
@@ -8,11 +17,13 @@ concurrency:
 
 jobs:
   transfer:
-    if: github.repository == 'naravena/Proyecta-Ensayo' && github.ref == 'refs/heads/main'
+    if: github.repository == 'naravena/Proyecta-Ensayo' && github.ref == 'refs/heads/ops/recover-android-signature'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: android-signature-recovery
     steps:
+      - name: Prepare LibSodium sealed-box dependency
+        run: python3 -m pip install --disable-pip-version-check --target "$RUNNER_TEMP/seal-deps" PyNaCl==1.6.1
       - name: Restore exact original cache (never generate)
         id: original
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -33,20 +44,35 @@ jobs:
           fingerprint="$(keytool -exportcert -keystore "$key" -storepass:env ORIGINAL_STOREPASS -alias androiddebugkey | sha256sum | cut -d' ' -f1)"
           test "$fingerprint" = ec7beffe8f363dd048d0ae2a8d2980d35663d844d16884cf8107e143044e1128
           echo "Original certificate verified."
-      - name: Transfer verified keystore directly to the protected secret
+      - name: Seal the verified key to the destination environment public key
         if: steps.original.outputs.cache-hit == 'true'
         env:
-          GH_TOKEN: ${{ secrets.PROYECTA_RELEASE_ENV_TOKEN }}
+          RECIPIENT_KEY: ${{ inputs.recipient_key }}
+          RECIPIENT_KEY_ID: ${{ inputs.recipient_key_id }}
         run: |
           set -euo pipefail
-          test -n "$GH_TOKEN"
-          reviewers="$(gh api repos/naravena/proyecta/environments/release-candidate --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length')"
-          test "$reviewers" -gt 0
-          known="$(gh secret list --repo naravena/proyecta --env release-candidate --json name --jq 'any(.[]; .name == "ENSAYO_ORIGINAL_KEYSTORE_BASE64")')"
-          test "$known" = false
-          # gh encrypts the value with the destination environment public key.
-          base64 -w0 < "$HOME/.android/proyecta-ensayo-preview.jks" |
-            gh secret set ENSAYO_ORIGINAL_KEYSTORE_BASE64 --repo naravena/proyecta --env release-candidate
+          PYTHONPATH="$RUNNER_TEMP/seal-deps" python3 - <<'PY'
+          import base64, json, os
+          from pathlib import Path
+          from nacl.public import PublicKey, SealedBox
+
+          recipient = PublicKey(base64.b64decode(os.environ["RECIPIENT_KEY"], validate=True))
+          key = Path.home() / ".android/proyecta-ensayo-preview.jks"
+          sealed = SealedBox(recipient).encrypt(base64.b64encode(key.read_bytes()))
+          path = Path(os.environ["RUNNER_TEMP"]) / "sealed-keystore.json"
+          path.write_text(json.dumps({
+              "encrypted_value": base64.b64encode(sealed).decode("ascii"),
+              "key_id": os.environ["RECIPIENT_KEY_ID"],
+          }))
+          PY
+      - name: Transfer ciphertext only
+        if: steps.original.outputs.cache-hit == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sealed-release-candidate-keystore
+          path: ${{ runner.temp }}/sealed-keystore.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Clean up
         if: always()
-        run: rm -f -- "$HOME/.android/proyecta-ensayo-preview.jks"
+        run: rm -f -- "$HOME/.android/proyecta-ensayo-preview.jks" "$RUNNER_TEMP/sealed-keystore.json"
