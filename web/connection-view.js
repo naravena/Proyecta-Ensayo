@@ -27,16 +27,31 @@ export function connectionMarkup() {
     <p class="helper">Desmarca para usar un token de solo lectura. El token se guarda únicamente en el almacenamiento privado de la app; no se exporta ni se devuelve al consultar estado. Si cambias de base, introduce otro token. Equipo de confianza: los permisos reales son los del token.</p>
     <p id="form-error" role="alert" tabindex="-1"></p><button class="button primary" type="submit" data-connection>Guardar conexión y descargar</button></form>
     <div class="page-actions">${state.cloudStatus.configured ? `<button type="button" class="button primary" data-action="cloud-sync" data-connection ${!state.cloudStatus.writeEnabled ? 'disabled' : ''}>Sincronizar cambios</button><button type="button" class="button" data-action="cloud-pull" data-connection>Actualizar desde Turso</button><button type="button" class="button" data-action="cloud-disconnect" data-connection>Desconectar</button>` : ''}</div><p class="helper">Desconectar elimina la configuración del token, no tus canciones. La conexión inicial descarga; no sube masivamente el cancionero.</p></section>
-    <section class="panel"><h2>Descargar por Wi-Fi</h2><ol><li>Abre Proyecta en el PC y activa LAN.</li><li>Conecta ambos dispositivos a la misma Wi-Fi o punto de acceso.</li><li>Pega el enlace de Escenario (no el de control remoto).</li></ol>
+    <section class="panel"><h2>Descargar por Wi-Fi</h2><ol><li>Abre Proyecta en el PC y activa LAN.</li><li>Conecta ambos dispositivos a la misma Wi-Fi o punto de acceso.</li><li>Escanea el QR desde aquí (Control o Escenario/Proyección) o pega el enlace manualmente.</li></ol>
+    <div class="page-actions">${button('scan-qr','Escanear QR','qr','primary')}</div>
     <label for="lan-url">Enlace de Escenario</label><input id="lan-url" class="field" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Pega aquí el enlace privado del PC" />
-    <p class="helper">Solo HTTP a una IP privada/local, sin redirecciones ni proxies. Máximo 16 MB. El enlace caduca al reiniciar LAN. No hay escáner QR integrado: usa la cámara del teléfono y copia su enlace.</p>
-    <button type="button" class="button primary" data-action="download" data-connection>Descargar canciones</button><div id="lan-state">${lanStateMarkup()}</div>
+    <p class="helper">Solo HTTP a una IP privada/local, sin redirecciones ni proxies. Máximo 16 MB. El enlace caduca al reiniciar LAN.</p>
+    <div class="page-actions"><button type="button" class="button primary" data-action="download" data-connection>Descargar canciones</button><button type="button" class="button" data-action="connect-lan" data-connection>Conectar al PC</button></div><div id="lan-state">${lanStateMarkup()}</div>
     <p class="helper">Wi-Fi añade canciones nuevas y omite duplicados. No envía tus ediciones al PC ni sincroniza repertorios. Las canciones descargadas quedan disponibles sin conexión.</p></section>
     <section class="panel"><h2>Usar un archivo</h2><div class="page-actions">${button('import','Importar archivo','down')}${button('export','Exportar canciones','up')}</div><p class="helper">JSON o ChordPro de entrada; salida JSON con notas, sin repertorios.</p></section></section>`;
 }
 
 export function lanStateMarkup() {
-  return `${state.connection.lanError ? `<p class="connection-error" role="alert">${esc(state.connection.lanError)}</p>` : ''}${state.connection.lanNotice ? `<p class="connection-banner" role="status">${esc(state.connection.lanNotice)}</p>` : ''}`;
+  const session = state.lanSession;
+  const sessionBanner = session?.connected
+    ? `<div class="connection-banner lan-session-card">
+        <strong>${session.role === 'remote' ? 'Sesión LAN · Control remoto' : 'Sesión LAN · Escenario / Proyección'}</strong>
+        <p>Equipo: ${esc(session.hostLabel)}${session.serviceName ? ` · Servicio: ${esc(session.serviceName)}` : ''}${session.entryCount ? ` (${session.entryCount} elementos)` : ''}</p>
+        <p class="helper">${session.role === 'remote' ? 'Sesión de control remoto validada. Puedes operar Proyecta Windows desde Control o mirar las salidas en Visor.' : 'Sesión de solo lectura validada. Puedes ver Principal/Escenario en Visor o descargar el cancionero.'}</p>
+        <div class="page-actions">
+          ${session.role === 'remote' ? '<button type="button" class="button primary" data-tab="live">Abrir Control</button>' : ''}
+          <button type="button" class="button ${session.role === 'stage' ? 'primary' : ''}" data-tab="viewer">Abrir Visor</button>
+          ${session.role === 'stage' ? '<button type="button" class="button" data-action="download-lan-session" data-connection>Descargar del PC conectado</button>' : ''}
+          <button type="button" class="button" data-action="disconnect-lan" data-connection>Desconectar PC</button>
+        </div>
+      </div>`
+    : '';
+  return `${sessionBanner}${state.connection.lanError ? `<p class="connection-error" role="alert">${esc(state.connection.lanError)}</p>` : ''}${state.connection.lanNotice ? `<p class="connection-banner" role="status">${esc(state.connection.lanNotice)}</p>` : ''}`;
 }
 
 export function conflictMarkup(item, choice = null) {

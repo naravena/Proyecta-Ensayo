@@ -2,16 +2,19 @@ import { state } from './state.js';
 import { invoke } from './commands.js';
 import { notify, showActivity, showDialog, closeDialog } from './feedback.js';
 import { connectionStateMarkup, lanStateMarkup, conflictMarkup } from './connection-view.js';
+import { scanQrCode, cancelQrScan, haptic } from './native.js';
+import { navigate } from './navigation.js';
 
 // Never display raw transport/SDK errors: they can contain credentials or URLs.
 function safeError(error, lan = false) {
   const text = String(error).toLowerCase();
   if (lan) {
-    if (text.includes('caduc')) return 'El enlace de Escenario ha caducado. Copia uno nuevo del PC.';
+    if (text.includes('permiso') || text.includes('cámara') || text.includes('escáner')) return String(error);
+    if (text.includes('caduc')) return 'El enlace ha caducado o no corresponde al rol indicado. Escanea de nuevo el QR del PC.';
     if (text.includes('16 mb')) return 'El cancionero supera el límite de 16 MB.';
-    if (text.includes('actualiza')) return 'Actualiza Proyecta en el PC: esa versión aún no comparte el cancionero.';
-    if (text.includes('role=stage') || text.includes('enlace')) return 'Usa el enlace de Escenario de una IP privada/local (role=stage), no el de control remoto.';
-    return 'No se pudo descargar del PC. Revisa la misma Wi-Fi y LAN de Proyecta. Tus canciones locales se conservan.';
+    if (text.includes('actualiza')) return 'Actualiza Proyecta en el PC: esa versión aún no comparte esta función.';
+    if (text.includes('role=stage') || text.includes('role=remote') || text.includes('enlace')) return 'Usa un enlace válido de Proyecta en tu red local (Control o Escenario).';
+    return 'No se pudo conectar con Proyecta en el PC. Revisa la misma Wi-Fi y LAN de Proyecta. Tus canciones locales se conservan.';
   }
   if (text.includes('turso.io')) return 'Usa una URL *.turso.io sin rutas, parámetros ni credenciales.';
   if (text.includes('otra fuente')) return 'Este cancionero está vinculado a otra fuente. Exporta tus canciones antes de usar otra base.';
@@ -143,6 +146,213 @@ export async function downloadSongs(render) {
     }
   } catch (error) { state.connection.lanError = safeError(error, true); }
   finally { finish(started, render, { keepForm: true }); }
+}
+
+export async function connectLanLink(url, render, { fromIncoming = false } = {}) {
+  const cleanUrl = String(url || '').trim();
+  if (!cleanUrl) {
+    state.connection.lanError = 'Pega o escanea un enlace válido de Proyecta en tu red local.';
+    updateConnectionUI();
+    return;
+  }
+  const started = begin('Conectando con Proyecta en red local');
+  if (!started) return;
+  state.connection.lanError = '';
+  state.connection.lanNotice = '';
+  const input = document.querySelector('#lan-url');
+  if (input) input.value = '';
+  try {
+    const session = await invoke('connect_lan_session', { url: cleanUrl });
+    state.lanSession = session;
+    state.remote = { loading: false, pending: false, error: '', snapshot: null };
+    state.viewer = { loading: false, error: '', snapshot: null, output: state.viewer?.output || 'projector', clean: false };
+    const roleLabel = session.role === 'remote' ? 'Control remoto' : 'Escenario / Proyección';
+    state.connection.lanNotice = `Conectado (${roleLabel}) a ${session.hostLabel}.`;
+    haptic('confirm');
+    if (session.role === 'remote') {
+      try { state.remote.snapshot = await invoke('get_lan_remote_state'); }
+      catch (err) { state.remote.error = safeError(err, true); }
+      navigate('live', render);
+    } else {
+      try { state.viewer.snapshot = await invoke('get_lan_viewer_state'); }
+      catch (err) { state.viewer.error = safeError(err, true); }
+      navigate('viewer', render);
+    }
+    notify(state.connection.lanNotice);
+  } catch (error) {
+    state.connection.lanError = safeError(error, true);
+    haptic('error');
+    if (fromIncoming && state.tab !== 'connect') {
+      navigate('connect', render);
+    }
+    notify(state.connection.lanError);
+  } finally {
+    finish(started, render, { keepForm: true });
+  }
+}
+
+export async function scanAndConnectQr(render) {
+  if (state.qrScanning || state.syncing || state.busy) return;
+  state.connection.lanError = '';
+  state.connection.lanNotice = '';
+  state.qrScanning = true;
+  document.documentElement.classList.add('qr-scanning');
+  render();
+  let scanned = '';
+  try {
+    scanned = await scanQrCode();
+  } catch (error) {
+    const text = String(error);
+    if (!text.toLowerCase().includes('cancel')) {
+      state.connection.lanError = safeError(error, true);
+      notify(state.connection.lanError);
+    }
+  } finally {
+    state.qrScanning = false;
+    document.documentElement.classList.remove('qr-scanning');
+    render();
+  }
+  if (scanned) {
+    await connectLanLink(scanned, render, { fromIncoming: true });
+  }
+}
+
+export async function cancelQrAndRestore(render) {
+  state.qrScanning = false;
+  document.documentElement.classList.remove('qr-scanning');
+  await cancelQrScan();
+  render();
+}
+
+export async function downloadFromActiveSession(render) {
+  const started = begin('Descargando del PC conectado');
+  if (!started) return;
+  state.connection.lanError = '';
+  state.connection.lanNotice = '';
+  try {
+    const result = await invoke('download_from_lan_session');
+    let status = state.cloudStatus;
+    try { status = await invoke('get_cloud_status'); }
+    catch { state.connection.error = 'La descarga local terminó, pero no se pudo consultar el estado de sincronización.'; }
+    await acceptReport({ library: result.library, status }, started);
+    state.connection.lanNotice = `${result.summary.imported} ${result.summary.imported === 1 ? 'canción añadida' : 'canciones añadidas'}; ${result.summary.skipped} ${result.summary.skipped === 1 ? 'duplicada omitida' : 'duplicadas omitidas'}. Disponibles sin Internet.`;
+    notify(state.connection.lanNotice);
+  } catch (error) {
+    state.connection.lanError = safeError(error, true);
+  } finally {
+    finish(started, render, { keepForm: true });
+  }
+}
+
+export async function disconnectLanSession(render) {
+  const started = begin('Desconectando sesión LAN');
+  if (!started) return;
+  try {
+    await invoke('disconnect_lan_session');
+    state.lanSession = null;
+    state.remote = { loading: false, pending: false, error: '', snapshot: null };
+    state.viewer = { loading: false, error: '', snapshot: null, output: 'projector', clean: false };
+    state.connection.lanNotice = 'Sesión LAN desconectada.';
+    notify(state.connection.lanNotice);
+  } catch (error) {
+    state.connection.lanError = safeError(error, true);
+  } finally {
+    finish(started, render, { keepForm: true });
+    if (state.tab === 'live' || state.tab === 'viewer') render();
+  }
+}
+
+function remoteSignature(snap) {
+  if (!snap) return '';
+  return `${snap.version}:${snap.blankMode}:${snap.live?.entryId || ''}:${snap.live?.slideIndex ?? -1}:${snap.preview?.entryId || ''}:${snap.preview?.slideIndex ?? -1}:${snap.alert?.id || ''}:${snap.service.length}`;
+}
+
+export async function refreshRemoteState({ quiet = false } = {}, render) {
+  if (!state.lanSession?.connected || state.lanSession.role !== 'remote') return;
+  if (state.remote.pending || state.remote.loading) return;
+  if (!quiet) {
+    state.remote.loading = true;
+    state.remote.error = '';
+    if (state.tab === 'live') render();
+  }
+  try {
+    const prevSig = remoteSignature(state.remote.snapshot);
+    const prevErr = state.remote.error;
+    const snap = await invoke('get_lan_remote_state');
+    state.remote.snapshot = snap;
+    state.remote.error = '';
+    const changed = prevSig !== remoteSignature(snap) || Boolean(prevErr);
+    if (state.tab === 'live' && (!quiet || (changed && !document.activeElement?.closest('#remote-alert-form')))) {
+      render();
+    }
+  } catch (error) {
+    const message = safeError(error, true);
+    const hadError = state.remote.error === message;
+    state.remote.error = message;
+    if (!quiet) notify(message);
+    if (state.tab === 'live' && (!quiet || (!hadError && !document.activeElement?.closest('#remote-alert-form')))) {
+      render();
+    }
+  } finally {
+    if (!quiet) state.remote.loading = false;
+  }
+}
+
+export async function sendRemoteCommand(command, render) {
+  if (!state.lanSession?.connected || state.lanSession.role !== 'remote') return;
+  if (state.remote.pending) return;
+  state.remote.pending = true;
+  state.remote.error = '';
+  const feedback = ['step_live', 'select_preview'].includes(command.type) ? 'selection' : 'confirm';
+  try {
+    const snap = await invoke('send_lan_control', { command });
+    state.remote.snapshot = snap;
+    haptic(feedback);
+    if (state.tab === 'live') render();
+  } catch (error) {
+    state.remote.error = safeError(error, true);
+    haptic('error');
+    notify(state.remote.error);
+    if (state.tab === 'live') render();
+  } finally {
+    state.remote.pending = false;
+  }
+}
+
+function viewerSignature(snap) {
+  if (!snap) return '';
+  return `${snap.version}:${snap.blankMode}:${snap.live?.entryId || ''}:${snap.live?.slideIndex ?? -1}:${snap.alert?.id || ''}:${snap.service.length}:${snap.theme?.backgroundColor || ''}:${snap.theme?.textColor || ''}`;
+}
+
+export async function refreshViewerState({ quiet = false } = {}, render) {
+  if (!state.lanSession?.connected) return;
+  if (state.viewer.loading) return;
+  if (!quiet) {
+    state.viewer.loading = true;
+    state.viewer.error = '';
+    if (state.tab === 'viewer') render();
+  }
+  try {
+    const prevSig = viewerSignature(state.viewer.snapshot);
+    const prevErr = state.viewer.error;
+    const snap = await invoke('get_lan_viewer_state');
+    state.viewer.snapshot = snap;
+    state.viewer.error = '';
+    const changed = prevSig !== viewerSignature(snap) || Boolean(prevErr);
+    if (state.tab === 'viewer' && (!quiet || changed)) {
+      render();
+    }
+  } catch (error) {
+    const message = safeError(error, true);
+    const hadError = state.viewer.error === message;
+    state.viewer.error = message;
+    if (!quiet) notify(message);
+    if (state.tab === 'viewer' && (!quiet || !hadError)) {
+      render();
+    }
+  } finally {
+    if (!quiet) state.viewer.loading = false;
+  }
 }
 
 export function reviewConflict(id) {

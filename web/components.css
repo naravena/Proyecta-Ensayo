@@ -57,3 +57,75 @@ dialog label { margin-bottom: var(--space-4); }
 .activity:empty { display: none; }
 .activity { position: fixed; top: var(--safe-top); left: calc(var(--safe-left) + var(--space-4)); right: calc(var(--safe-right) + var(--space-4)); z-index: 6; padding: var(--space-2) var(--space-4); background: var(--soft); color: var(--color-on-primary-container); border-radius: var(--radius-small); box-shadow: var(--elevation-1); font-size: var(--type-label); }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+
+html.qr-scanning,
+html.qr-scanning body,
+html.qr-scanning #app {
+  background: transparent !important;
+}
+
+.qr-scanner-hud {
+  position: relative;
+  overflow: hidden;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(var(--safe-top) + var(--space-3)) calc(var(--safe-right) + var(--space-4)) calc(var(--safe-bottom) + var(--space-5)) calc(var(--safe-left) + var(--space-4));
+  background: linear-gradient(180deg, rgba(20, 18, 24, 0.76) 0%, rgba(20, 18, 24, 0.14) 30%, rgba(20, 18, 24, 0.14) 70%, rgba(20, 18, 24, 0.82) 100%);
+  color: #ffffff;
+}
+
+.qr-hud-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 4rem;
+}
+
+.qr-hud-topbar .qr-hud-cancel {
+  background: rgba(20, 18, 24, 0.6);
+  color: #ffffff;
+}
+
+.qr-hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+.qr-reticle {
+  width: min(68vw, 16rem);
+  aspect-ratio: 1;
+  border-radius: var(--radius-large);
+  border: 3px solid var(--color-primary-container);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.42);
+}
+
+.qr-hud-hint {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  max-width: 22rem;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-full);
+  background: rgba(20, 18, 24, 0.84);
+  font-size: var(--type-label);
+}
+
+.qr-hud-actions {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+}
+
+.qr-hud-actions .button {
+  background: var(--color-surface-high);
+  color: var(--color-on-surface);
+  border-color: transparent;
+}

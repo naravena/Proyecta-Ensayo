@@ -3,8 +3,9 @@ import { invoke, hasTauri } from './commands.js';
 import { loading, message } from './components.js';
 import { shell } from './shell.js';
 import { notify, showActivity, applyTheme, showDialog, closeDialog, confirmDelete } from './feedback.js';
+import { installNativeBehavior, installIncomingLanLink, setKeepScreenOn } from './native.js';
 import { navigate, openReader, goBack, installNavigation } from './navigation.js';
-import { syncCloud as synchronize, connectCloud, disconnectCloud, downloadSongs, reviewConflict, chooseConflict, resolveConflict, updateConnectionUI } from './connections.js';
+import { syncCloud as synchronize, connectCloud, disconnectCloud, downloadSongs, connectLanLink, scanAndConnectQr, cancelQrAndRestore, downloadFromActiveSession, disconnectLanSession, refreshRemoteState, sendRemoteCommand, refreshViewerState, reviewConflict, chooseConflict, resolveConflict, updateConnectionUI } from './connections.js';
 import { screenMarkup } from './screens.js';
 import { setlistEditorMarkup, addToSetlistMarkup, newOccurrence, moveOccurrence } from './setlists.js';
 import { readerMarkup } from './reader.js';
@@ -117,6 +118,19 @@ const actions = {
   async 'save-key'() { const setlist = structuredClone(state.library.setlists.find(item=>item.id===state.reader.setlistId)); const entry=setlist?.entries.find(item=>item.id===state.reader.entryId); if (!entry) return; entry.semitones=state.reader.semitones; if (await mutate('save_mobile_setlist',{setlist})) { renderReader(); notify('Tono guardado solo en este repertorio.'); } },
   'previous-song': () => moveSong(-1), 'next-song': () => moveSong(1),
   download: () => downloadSongs(render),
+  'scan-qr': () => scanAndConnectQr(render),
+  'cancel-qr': () => cancelQrAndRestore(render),
+  'connect-lan': () => connectLanLink(document.querySelector('#lan-url')?.value, render),
+  'download-lan-session': () => downloadFromActiveSession(render),
+  'disconnect-lan': () => disconnectLanSession(render),
+  'remote-prev': () => sendRemoteCommand({ type: 'step_live', delta: -1 }, render),
+  'remote-next': () => sendRemoteCommand({ type: 'step_live', delta: 1 }, render),
+  'remote-go-live': () => sendRemoteCommand({ type: 'go_live' }, render),
+  'remote-toggle-blank': () => sendRemoteCommand({ type: 'set_blank', blank: state.remote.snapshot?.blankMode !== 'black' }, render),
+  'remote-clear-alert': () => sendRemoteCommand({ type: 'clear_alert' }, render),
+  'remote-refresh': () => refreshRemoteState({ quiet: false }, render),
+  'viewer-refresh': () => refreshViewerState({ quiet: false }, render),
+  'viewer-clean'() { state.viewer.clean = !state.viewer.clean; render(); },
 };
 function moveSong(delta) { const setlist=state.library.setlists.find(item=>item.id===state.reader.setlistId); const index=setlist?.entries.findIndex(entry=>entry.id===state.reader.entryId); const entry=setlist?.entries[index+delta]; if (entry) { state.reader={id:entry.songId,semitones:entry.semitones,setlistId:setlist.id,entryId:entry.id}; window.scrollTo(0,0); render(); } }
 document.addEventListener('click', async event => {
@@ -125,7 +139,24 @@ document.addEventListener('click', async event => {
   try {
     if (target.dataset.reviewConflict) { if (!state.syncing) reviewConflict(target.dataset.reviewConflict); return; }
     if (target.dataset.action && actions[target.dataset.action]) { target.disabled=true; try { await actions[target.dataset.action](); } finally { target.disabled=false; } }
-    else if (target.dataset.tab) navigate(target.dataset.tab, render);
+    else if (target.dataset.tab) {
+      navigate(target.dataset.tab, render);
+      if (target.dataset.tab === 'live' && state.lanSession?.role === 'remote' && !state.remote.snapshot) {
+        refreshRemoteState({ quiet: false }, render);
+      } else if (target.dataset.tab === 'viewer' && state.lanSession?.connected && !state.viewer.snapshot) {
+        refreshViewerState({ quiet: false }, render);
+      }
+    }
+    else if (target.dataset.viewerOutput) {
+      state.viewer.output = target.dataset.viewerOutput;
+      render();
+    }
+    else if (target.dataset.remoteEntry) {
+      await sendRemoteCommand({ type: 'send_entry_live', entry_id: target.dataset.remoteEntry, slide_index: 0 }, render);
+    }
+    else if (target.dataset.remoteSlide !== undefined && target.dataset.entryId) {
+      await sendRemoteCommand({ type: 'send_entry_live', entry_id: target.dataset.entryId, slide_index: Number(target.dataset.remoteSlide) }, render);
+    }
     else if (target.dataset.songMenu) {
       state.selectedSongId = target.dataset.songMenu;
       showDialog(songActionsMarkup(state.selectedSongId), 'song-actions');
@@ -158,6 +189,17 @@ document.addEventListener('input',event=>{ if(event.target.id==='search') { stat
 document.addEventListener('change',event=>{ if (event.target.id === 'import-file') importSelectedFile(event.target.files[0], { mutate, render, savedMessage }); if(event.target.id==='add-to-set' && event.target.value) { captureSetlist(); state.editingSetlist.entries.push(newOccurrence(event.target.value)); drawSetlistEditor(); } });
 document.addEventListener('submit',async event=>{
   const formId = event.target.getAttribute('id');
+  if (formId === 'remote-alert-form') {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    const text = String(data.get('text') || '').trim();
+    const destination = String(data.get('destination') || 'projector');
+    if (text) {
+      event.target.elements.text.value = '';
+      await sendRemoteCommand({ type: 'send_alert', text, destination }, render);
+    }
+    return;
+  }
   if (!['song-form','setlist-form','cloud-form','add-to-setlist-form'].includes(formId)) return;
   event.preventDefault(); if(state.busy || state.submitting) return;
   const submit=event.target.querySelector('[type=submit]'); if (!submit) return;
@@ -220,6 +262,11 @@ document.addEventListener('dialog-closed', () => {
 function render() {
   applyTheme();
   state.readerRequest++;
+  setKeepScreenOn(Boolean(
+    state.reader
+    || (state.tab === 'live' && state.lanSession?.role === 'remote')
+    || (state.tab === 'viewer' && state.lanSession?.connected)
+  ));
   if (state.reader) { renderReader(); return; }
   root.innerHTML = screenMarkup();
   updateConnectionUI();
@@ -230,6 +277,7 @@ async function renderReader() {
   const position = readPosition();
   const focusAction = document.activeElement?.dataset.action;
   if (!songById(context.id)) { state.reader = null; render(); return; }
+  setKeepScreenOn(true);
   try {
     const song = await invoke('mobile_rehearsal_view', { id: context.id, semitones: context.semitones });
     if (state.reader !== context || request !== state.readerRequest) return;
@@ -250,23 +298,32 @@ function openSong(id, context = {}) { openReader(id, context, render); }
 
 export function start() {
   root.innerHTML = loading('Abriendo tu cancionero…');
+  installNativeBehavior();
   installNavigation(render);
   applyTheme();
   if (!hasTauri) {
     root.innerHTML = message('Proyecta Ensayo', 'Abre la aplicación Android para acceder a tu cancionero local.');
     return;
   }
-  Promise.all([invoke('get_mobile_library'), invoke('get_cloud_status')])
-    .then(([data, status]) => {
+  const ready = Promise.all([invoke('get_mobile_library'), invoke('get_cloud_status'), invoke('get_lan_session').catch(() => null)])
+    .then(([data, status, lanSession]) => {
       state.library = data;
       state.cloudStatus = status;
+      state.lanSession = lanSession;
       render();
       if (state.cloudStatus.configured) setTimeout(() => syncCloud(false, true), 0);
     })
     .catch(error => {
       root.innerHTML = message('No se pudo abrir el cancionero', String(error) + '. Cierra y vuelve a abrir la aplicación; conserva sus datos para recuperarlos.');
     });
+  installIncomingLanLink(url => ready.then(() => connectLanLink(url, render, { fromIncoming: true })));
   setInterval(() => {
     if (!document.hidden && !modal.open && !state.reader && state.cloudStatus.configured) syncCloud(false, true);
   }, 30000);
+  setInterval(() => {
+    if (!document.hidden && !modal.open && !state.reader && !state.qrScanning) {
+      if (state.tab === 'live' && state.lanSession?.role === 'remote') refreshRemoteState({ quiet: true }, render);
+      else if (state.tab === 'viewer' && state.lanSession?.connected) refreshViewerState({ quiet: true }, render);
+    }
+  }, 650);
 }

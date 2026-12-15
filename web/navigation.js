@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import { destinations } from './shell.js';
 import { closeDialog } from './feedback.js';
+import { cancelQrScan } from './native.js';
 
 function snapshot() { return { tab: state.tab, reader: state.reader && { ...state.reader } }; }
 function focusPage() { document.querySelector('#content')?.focus({ preventScroll: true }); }
@@ -25,6 +26,18 @@ export function openReader(id, context, render) {
 }
 
 export function goBack(render) {
+  if (state.qrScanning) {
+    state.qrScanning = false;
+    document.documentElement.classList.remove('qr-scanning');
+    cancelQrScan();
+    render();
+    return true;
+  }
+  if (state.tab === 'viewer' && state.viewer?.clean) {
+    state.viewer.clean = false;
+    render();
+    return true;
+  }
   if (state.dialog) { closeDialog(); return; }
   if (history.state?.reader) history.back();
   else { state.reader = null; render(); focusPage(); }
