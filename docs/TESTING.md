@@ -52,6 +52,90 @@ Cuando corresponda, distingue lo comprobado de lo pendiente: instalación sobre 
 
 Conserva la salida completa en local cuando sea necesario y muestra el resumen y los fallos relevantes. No uses filtros que oculten códigos de salida ni sustituyas aserciones fallidas por excepciones.
 
+## Regresión de arranque Android
+
+La [guía de pruebas de Android](https://developer.android.com/training/testing?hl=es-419) distingue pruebas locales y pruebas en dispositivos. Aquí se conservan las suites Rust y el smoke WebView simulado; el siguiente control usa ADB y la WebView/Tauri reales, sin framework adicional:
+
+```sh
+python scripts/android-startup-smoke.py --serial SERIAL_ADB
+```
+
+Con una APK de prueba instalada y dispositivo autorizado, fuerza el cierre solo de esta app y verifica tres aperturas en frío sin pulsar Reintentar. No borra almacenamiento. Inspecciona la interfaz visible y consulta logcat de nivel error del último proceso; ejecuta solo con datos de prueba y revisa los registros antes de compartirlos. No prueba reinicio completo del teléfono ni garantiza cobertura de todos los tiempos de arranque.
+
+Evidencia 2026-12-15: Samsung SM-S901B, Android 16, APK de CI `114c383` instalada como actualización sobre la preview existente sin desinstalar ni borrar datos. La APK anterior reprodujo `state not managed` en el tercero de tres arranques; la corregida abrió la biblioteca en los tres, sin Reintentar. El registro del último proceso contenía un aviso de `ashmem` y no una caída fatal. La biblioteca utilizada estaba vacía: esto no acredita conservación de canciones o repertorios durante una actualización. Después se desinstaló la instalación de prueba y se reinstaló la misma APK corregida: la primera apertura y otros dos arranques en frío mostraron la biblioteca sin Reintentar. Esto verifica una instalación limpia en ese dispositivo, no garantiza el resultado en todos los dispositivos. A1–A7 permanecen pendientes.
+
+## Aceptación E2E manual en Android físico
+
+El smoke anterior se ejecuta en Chromium, no en el móvil. Los siguientes casos son **manuales** y están pendientes hasta registrar una ejecución; no se necesita compilar una APK para preparar el plan. Selecciona los pertinentes según el cambio, ejecutando A1–A4 como recorrido básico. Una APK disponible no implica que todos los checks hayan pasado ni que la aplicación esté aceptada.
+
+### Niveles y estado de ejecución (Samsung SM-S901B, Android 16)
+
+- **Smoke:** `python scripts/android-e2e-smoke.py --serial SERIAL_ADB --evidence-dir RUTA_FUERA_DEL_REPOSITORIO`. Requiere la canción sintética incorporada «Una luz en el camino», añadida desde la biblioteca vacía; no elimina datos. Comprueba biblioteca, apertura, transporte y navegación por foco accesible. En fallo guarda paso, captura y logcat filtrado al proceso en la carpeta indicada: puede contener datos privados, revísalos antes de compartir. No usa depuración de WebView.
+- **Regresión:** A1–A4 según sus pasos siguientes; una ejecución parcial no aprueba el caso entero. Para A1–A3 usa exclusivamente archivos y canciones identificables de prueba.
+- **Instalación/actualización:** A5, solo antes de distribuir cambios relevantes. Nunca borres datos como preparación habitual. La prueba de instalación limpia histórica fue expresamente autorizada; no repetirla por rutina.
+
+| ID | Riesgo / prioridad | Modo | Resultado y evidencia | Limpieza |
+| --- | --- | --- | --- | --- |
+| A1 | pérdida offline / alta | manual | Aprobado en Samsung: archivos A/B, nota tras cierre y reinicio, edición offline, cancelación y JSON inválido | Conservar o borrar solo datos de prueba por acción explícita |
+| A2 | tono por aparición / alta | manual | Aprobado con canción sintética de ejemplo: +1 y 0, transporte temporal +2 descartado al cambiar de aparición y tonos conservados tras reapertura; alineación observada en pantalla | Igual que A1 |
+| A3 | pérdida en archivos/referencias / alta | manual | Aprobado en Samsung: cancelación, exportación JSON, reimportación sin duplicados y limpieza de referencias sintéticas | Eliminar solo archivos de prueba autorizados |
+| A4 | uso móvil/accesibilidad / alta | manual | Parcial / no aprobado: teclado, Atrás, temas y presencia en horizontal observados; legibilidad ampliada y TalkBack pendientes | Restaurar cambios de ajustes hechos para la prueba |
+| A5 | pérdida al actualizar / alta | manual | Aprobado en Samsung para los dos commits identificados abajo; ambos declaran versión 0.2.0 | No desinstalar |
+| A6 | sincronización/conflictos / alta | manual | Bloqueado: sin base y credenciales aisladas ni segundo cliente verificados | No usar producción |
+| A7 | acceso LAN / media | manual | Bloqueado: sin PC de prueba y enlace Escenario aislado verificados | No compartir el enlace |
+
+Evidencia 2026-12-15: APK `114c383` (SHA-256 `57a3f50569be031d166213dca10bdfb4a6a819d4205410616f281235d66908f4`) en Samsung SM-S901B, Android 16. Smoke por foco: aprobado dos veces, incluida una tras reinstalar la misma APK con `adb install -r`; la canción de ejemplo persistió. Primer intento del script ejercitó el recorrido pero falló por codificación de consola al imprimir; se corrigió y ejecutó de nuevo completo. El smoke no ejecuta A1–A7 íntegros.
+
+Evidencia A5 (2026-12-15): en Samsung SM-S901B, Android 16, se creó el repertorio sintético `E2E_Prueba_2026` con dos apariciones de «Una luz en el camino», primera +1 st y segunda original. Se instaló sin desinstalar la APK anterior de CI `b7354ab` (versión 0.2.0, SHA-256 de APK `31804e78c14c7fa249ef560706f4393d2d615d9a82302c354ca2b3aa5bf53129`), se abrió y se observaron ambas entradas y tonos; después se instaló encima la APK corregida `114c383` (versión 0.2.0, SHA-256 de APK indicado arriba), se cerró el proceso y se reabrió. Las dos referencias y tonos permanecieron visibles. Los certificados verificados por ambos jobs CI tienen SHA-256 `ec7beffe8f363dd048d0ae2a8d2980d35663d844d16884cf8107e143044e1128`; Android aceptó ambas instalaciones sin borrar datos. Es una actualización entre commits distintos con el mismo número de versión, no una prueba entre versionCodes distintos. La evidencia puntual de la interfaz se conserva fuera de Git en el directorio temporal de la sesión. Los datos sintéticos permanecen en el dispositivo.
+
+Ejecución adicional A1/A3/A4 (2026-12-15, Samsung SM-S901B, Android 16): la APK `114c383` mostró deshabilitados los archivos `.cho` sintéticos en el selector; MediaStore los identificó como `application/octet-stream`. La corrección `a067840` añade ese MIME al filtro sin cambiar la validación Rust. En la APK corregida se seleccionaron e importaron `E2E Prueba A` y `E2E Prueba B`; A mostró original C, acordes y letra, y `Nota_E2E_persistente` permaneció tras cerrar y abrir el proceso. Se seleccionó JSON inválido y se observó error explícito; se canceló una exportación sin escribir archivo, se exportó JSON (una canción, sin repertorios ni token) y se reimportó sin duplicados. Se usó el teclado para editar la nota. **Evidencia posterior:** tras reiniciar el dispositivo se observaron A, B y la nota; en modo avión se editó y guardó la nota y se restauró la conectividad anterior. La cancelación del selector dejó intactas las canciones. En otra ejecución, tras el borrado de la app realizado por el usuario, se reimportaron A y B; se quitaron una de dos apariciones de A y luego B con confirmación, quedando una referencia a A. A1 y A3 aprobados con datos sintéticos. En A4 se observaron teclado, Atrás, ambos temas y la presencia de la app en horizontal; se restauraron ajustes de rotación y escala. La legibilidad con escala ampliada y TalkBack no se han evaluado íntegramente, por lo que A4 sigue parcial. La prueba de navegador con Rust/SQLite pasó tras la corrección; CI verificó y firmó la APK. Los archivos sintéticos quedan en `Download/Proyecta-E2E` del teléfono y la evidencia permanece fuera de Git.
+
+Requisitos, acciones y resultados esperados concretos de cada ID figuran a continuación. Registrar fecha, APK, dispositivo y resultado por paso. Como siguiente paso opcional se puede evaluar un laboratorio remoto de dispositivos, sin añadir runners ni matrices permanentes antes de justificar recursos y privacidad.
+
+### Preparación y registro
+
+- Usa un teléfono Android ARM64 compatible, una instalación y canciones sintéticas de prueba. Anota modelo, Android/WebView, orientación, versión y commit de la APK, fecha y resultado de los checks. Para A5 se necesitan dos APK compatibles firmadas con el mismo certificado y una instalación anterior con datos de prueba. Para A6 se necesita una base Turso **aislada**, credenciales de prueba y, para conflictos, un segundo cliente; para A7, un PC de prueba en la misma red.
+- No desinstales ni borres datos de una instalación importante: la exportación actual no incluye repertorios. Una firma distinta puede impedir actualizar; no resuelvas el error desinstalando una instalación con datos. No compartas tokens, enlaces de Escenario ni canciones personales en evidencias.
+- Prepara dos archivos ChordPro sintéticos, por ejemplo `Prueba A` con `{title: Prueba A}`, `{key: C}` y `[C]Luz [G]de prueba`, y `Prueba B` con título distinto. Usa un archivo JSON inválido para probar rechazo. Conserva los archivos de prueba fuera de datos reales.
+- Para cada caso registra **pasa / falla / bloqueado / no ejecutado**, pasos y resultado observado. Adjunta captura o registro sin secretos, versión, dispositivo y pasos reproducibles cuando falle. Un caso bloqueado o no ejecutado no cuenta como aprobado.
+
+### Casos básicos
+
+**A1 · Importación, edición y persistencia offline**
+
+1. Sin conectar Turso, importa los dos archivos sintéticos desde **Canciones → Importar cancionero** mediante el selector Android. Abre `Prueba A` y comprueba título, letra y acordes.
+2. Edita una nota, guarda, cierra la aplicación y vuelve a abrirla; después reinicia el teléfono y vuelve a abrirla.
+3. **Esperado:** ambas canciones y la nota siguen presentes; acordes y letra permanecen alineados. Repite con modo avión activo: lectura y edición siguen disponibles.
+4. Cancela el selector y prueba el JSON inválido. **Esperado:** no se añade ni modifica ninguna canción y se muestra un error para el archivo inválido.
+
+**A2 · Original y canciones repetidas**
+
+1. Crea un repertorio de prueba y añade `Prueba A` dos veces. Guarda y abre la primera aparición. Sube un semitono y guarda el tono en el repertorio; abre la segunda.
+2. **Esperado:** la primera aparece en C# (+1), la segunda en C (0) y la tonalidad original de la canción sigue siendo C. Sube temporalmente la segunda a D sin guardar, sal y vuelve a abrirla: debe volver a C. Reabre la primera: debe conservar C#.
+3. Reinicia la aplicación y verifica de nuevo ambos tonos. Comprueba letra y acordes visibles y alineados.
+
+**A3 · Exportación, cancelación y referencias**
+
+1. Exporta canciones a un archivo nuevo con el selector de Android. Cancela primero y verifica que no se alteró la biblioteca; después completa la exportación y vuelve a importar el archivo.
+2. **Esperado:** las canciones ya existentes no se duplican; la exportación contiene canciones, no repertorios ni token. Compruébalo solo con datos sintéticos, sin publicar el archivo.
+3. En el repertorio de prueba elimina una aparición de `Prueba A` y confirma que la otra permanece. Añade `Prueba B` al repertorio; elimina `Prueba B` mediante la confirmación correspondiente y verifica que no quedan referencias a ella. No ejecutes eliminaciones sobre datos reales.
+
+**A4 · Interacción, accesibilidad e interrupciones**
+
+1. Abre el editor, muestra el teclado, recorre los campos y guarda. Gira a horizontal y vuelve a vertical; prueba Atrás, desplazamiento y barras/gestos del sistema.
+2. Repite con tamaño de texto Android ampliado, temas claro y oscuro y TalkBack activado; si hay tablet, repite en ella.
+3. **Esperado:** campos, foco, acciones y contenido siguen accesibles y legibles, sin quedar tapados por teclado o barras; TalkBack identifica controles y estado. Al volver de otra aplicación o de bloquear/desbloquear, la app sigue utilizable y los datos guardados se conservan. Registra el comportamiento de borradores sin asumir que se guardan automáticamente.
+
+### Casos condicionados
+
+**A5 · Actualización compatible:** en una instalación anterior **de prueba**, crea canción y repertorio con dos apariciones y tonos distintos. Instala encima la nueva APK firmada con el mismo certificado, sin desinstalar. Abre y reinicia. **Esperado:** instalación aceptada y datos, referencias y tonos conservados. Si la firma no coincide o no se dispone de ambas versiones, marca bloqueado; la verificación de firma del workflow no sustituye este caso.
+
+**A6 · Sincronización y conflictos:** únicamente con base y clientes aislados, conecta y descarga. Activa modo avión, edita una canción y verifica que queda pendiente y disponible tras cerrar y abrir. Recupera conectividad y usa **Sincronizar cambios**; verifica que el pendiente desaparece y el segundo cliente recibe el cambio, sin duplicados al volver a sincronizar. Después edita la misma canción sin conexión en ambos clientes, sincroniza y comprueba que se muestra un conflicto y se conserva la copia local hasta elegir explícitamente. Repite con datos de prueba separados para cada elección. Un token revocado o de solo lectura no debe producir éxito de escritura; no expongas credenciales en evidencias. No afirma cobertura de todos los fallos de red.
+
+**A7 · LAN:** con PC y móvil de prueba en la misma Wi-Fi, usa el enlace de Escenario válido para importar canciones sintéticas. Comprueba que se añaden sin duplicar existentes. Apaga el servicio LAN o utiliza un enlace caducado o de control incorrecto: debe fallar sin cambiar la biblioteca. El cancionero ya guardado sigue disponible offline. Trata los enlaces como credenciales.
+
+**Fundamento:** CT-MAT 2.1.7–2.1.8, 2.2–2.3 y 3.1.3–3.1.5 orienta interrupciones, permisos, conectividad, seguridad y usabilidad; CT-MAT 3.2 distingue niveles y entornos. CTAL-TAE 6.1 y 7.1 respalda registrar evidencia y verificar el entorno. CT-AI 1.1.1 y sus riesgos de modelos no se aplican por usar Codex: la app no es un sistema basado en IA.
+
 ## Riesgos y evidencia
 
 La evidencia automatizada es regresión, no aceptación en dispositivo. Usar datos sintéticos y directorios temporales; nunca Turso de producción ni canciones personales. Registrar revisión, entorno, comando, resultado y defectos reproducibles. Una prueba intermitente se investiga y corrige; no ocultar fallos con reintentos indiscriminados ni considerarla verde sin evidencia.

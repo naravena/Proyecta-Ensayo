@@ -327,6 +327,7 @@ try {
 
   const upload = async (name,content) => page.locator('#import-file').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(content)});
   await page.getByRole('button',{name:'Importar',exact:true}).click();
+  assert.match(await page.locator('#import-file').getAttribute('accept'), /application\/octet-stream/, 'Android may classify ChordPro files as generic binary');
   await upload('duplicados.json',JSON.stringify(exported));
   await page.locator('#toast').filter({hasText:/0 canciones añadidas/}).waitFor();
   assert.deepEqual(await invoke('get_mobile_library'),beforeExport);
