@@ -352,6 +352,9 @@ pub fn run() {
             std::fs::create_dir_all(&directory)?;
             let store = SongbookStore::open(&directory.join("songbook.sqlite3")).map_err(std::io::Error::other)?;
             app.manage(MobileStore(Mutex::new(store),AtomicBool::new(false)));
+            let window = app.config().app.windows.iter().find(|window| window.label == "main")
+                .ok_or_else(|| std::io::Error::other("Falta la configuración de la ventana principal"))?;
+            tauri::WebviewWindowBuilder::from_config(app, window)?.build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![get_mobile_library, save_mobile_song, delete_mobile_song,
