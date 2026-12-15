@@ -5,6 +5,7 @@ import re
 import os
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
 android = root / 'src-tauri/gen/android'
@@ -188,8 +189,8 @@ text = text.replace('android:allowBackup="true"', 'android:allowBackup="false"')
 if 'android:allowBackup=' not in text:
     text = text.replace('<application', '<application android:allowBackup="false"', 1)
 if 'android:windowSoftInputMode=' not in text:
-    text = text.replace('android:exported="true">', 'android:exported="true"\n            android:launchMode="singleTop"\n            android:windowSoftInputMode="adjustResize">')
-elif 'android:launchMode=' not in text:
+    text = text.replace('android:exported="true">', 'android:exported="true"\n            android:windowSoftInputMode="adjustResize">')
+if 'android:launchMode=' not in text:
     text = text.replace('android:windowSoftInputMode=', 'android:launchMode="singleTop"\n            android:windowSoftInputMode=')
 if '<data android:scheme="http"' not in text:
     intent_filter = """            <intent-filter>
@@ -210,6 +211,7 @@ if 'android:fullBackupContent=' not in text:
     text = text.replace('<application', '<application android:fullBackupContent="@xml/proyecta_backup_rules"', 1)
 if 'android:dataExtractionRules=' not in text:
     text = text.replace('<application', '<application android:dataExtractionRules="@xml/proyecta_data_extraction_rules"', 1)
+ET.fromstring(text)
 manifest.write_text(text)
 # Do not leave an unused generated raster icon in the preview package.
 print('Android configurado: API 36, APK de pruebas, red local y áreas seguras.')
