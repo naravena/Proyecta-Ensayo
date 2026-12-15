@@ -9,7 +9,7 @@ export function importPanel() {
   showDialog(`<div class="dialog-heading"><h2>Importar canciones</h2></div>
     <p>Selecciona un archivo ChordPro (.cho, .pro, .chordpro) o un cancionero JSON.</p>
     <p class="helper">Funciona sin Internet. Se añaden canciones nuevas; los duplicados se omiten, sin sobrescribir tus canciones. Máximo 16 MB.</p>
-    <input id="import-file" type="file" accept=".json,.cho,.pro,.chordpro,.chord,.crd,text/plain,application/json" hidden />
+    <input id="import-file" type="file" accept=".json,.cho,.pro,.chordpro,.chord,.crd,text/plain,application/json,application/octet-stream" hidden />
     <p id="file-status" role="status"></p><p id="form-error" role="alert" tabindex="-1"></p>
     <div class="dialog-actions">${button('close','Cancelar',null,'text-button')}${button('choose-import','Elegir archivo','down','primary')}</div>`, 'import');
 }
