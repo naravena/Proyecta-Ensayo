@@ -11,11 +11,38 @@ android = root / 'src-tauri/gen/android'
 # Keep Gradle optimizations explicit and idempotent after every Tauri init.
 properties = android / 'gradle.properties'
 settings = properties.read_text() if properties.exists() else ''
-names = ['org.gradle.caching', 'org.gradle.parallel']
+gradle_props = {
+    'org.gradle.caching': 'true',
+    'org.gradle.parallel': 'true',
+    'org.gradle.configuration-cache': 'false',
+    'org.gradle.workers.max': '4',
+}
 lines = [line for line in settings.splitlines()
-         if not any(re.match(rf'\s*{re.escape(name)}\s*=', line) for name in names)]
-settings = '\n'.join(lines).rstrip() + '\n' + ''.join(f'{name}=true\n' for name in names)
+         if not any(re.match(rf'\s*{re.escape(name)}\s*=', line) for name in gradle_props)]
+settings = '\n'.join(lines).rstrip() + '\n' + ''.join(f'{k}={v}\n' for k, v in gradle_props.items())
 properties.write_text(settings)
+
+# Prepend Google's official Maven Central mirror to avoid Maven Central 429 rate limits on CI.
+mirror_url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+for rel in ['settings.gradle', 'settings.gradle.kts', 'build.gradle.kts', 'buildSrc/build.gradle.kts']:
+    gradle_file = android / rel
+    if not gradle_file.exists():
+        continue
+    content = gradle_file.read_text()
+    if mirror_url in content or 'mavenCentral()' not in content:
+        continue
+    mirror_expr = (
+        f'maven {{ url = uri("{mirror_url}") }}'
+        if rel.endswith('.kts')
+        else f'maven {{ url "{mirror_url}" }}'
+    )
+    content = re.sub(
+        r'^([ \t]*)mavenCentral\(\)',
+        lambda m: f'{m.group(1)}{mirror_expr}\n{m.group(1)}mavenCentral()',
+        content,
+        flags=re.MULTILINE,
+    )
+    gradle_file.write_text(content)
 # An explicit preview key avoids depending on Gradle's default keystore path.
 # The private file stays outside Git and is cached by the preview workflow.
 keystore = Path.home() / '.android/proyecta-ensayo-preview.jks'
