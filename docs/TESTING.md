@@ -51,3 +51,26 @@ El empaquetado habitual corresponde a GitHub Actions y a la acción del usuario.
 Cuando corresponda, distingue lo comprobado de lo pendiente: instalación sobre la misma firma conservando datos, reinicio Android, teclado/insets, TalkBack, selector de archivos, tablet y red real. El detalle histórico está al final de [REDISENO.md](REDISENO.md).
 
 Conserva la salida completa en local cuando sea necesario y muestra el resumen y los fallos relevantes. No uses filtros que oculten códigos de salida ni sustituyas aserciones fallidas por excepciones.
+
+## Riesgos y evidencia
+
+La evidencia automatizada es regresión, no aceptación en dispositivo. Usar datos sintéticos y directorios temporales; nunca Turso de producción ni canciones personales. Registrar revisión, entorno, comando, resultado y defectos reproducibles. Una prueba intermitente se investiga y corrige; no ocultar fallos con reintentos indiscriminados ni considerarla verde sin evidencia.
+
+| Riesgo / comportamiento esperado | Nivel y evidencia existente | Carencia |
+| --- | --- | --- |
+| Pérdida: conservar biblioteca y cola al reiniciar | SQLite: reapertura y rollback en `songbook-store` | Reinicio del proceso Android físico |
+| Original y transposición; apariciones independientes | Smoke con puente Rust/SQLite: original y entradas repetidas | Comprobación visual y táctil en dispositivo |
+| Guardados simultáneos y respuesta antigua | Smoke: doble envío; SQLite: acuse tardío y editor obsoleto | Carreras reales entre dispositivos |
+| Cola, reintentos, idempotencia, conflicto explícito | SQLite: conflicto, acuse y reapertura; `turso-sync` local | Integración remota aislada y fallos de red reales |
+| Importación/exportación y referencias | Smoke y reconciliación SQLite | Selector Android real |
+| LAN y tokens: acceso restringido, secretos privados | Pruebas existentes y smoke de exportación sin token | Comprobación de red física y auditoría de logs |
+| Actualización conserva datos y firma | Workflow verifica certificado de APK | Instalación sobre versión anterior en dispositivo; caché no es custodia durable |
+| Teclado, accesibilidad, orientación y pantallas | Smoke comprueba tamaños, foco y desbordamiento en navegador | IME, TalkBack, rotación y tablet físicos |
+
+Seleccionar particiones y límites para entradas y tamaños; tablas de decisión para conflictos y autorización; transiciones de estado para cola y reintentos. Aplicarlas donde revelen un riesgo nuevo, sin duplicar todos los casos en cada nivel. Simulación remota no acredita TLS ni Turso; integración local ejercita SQLite real; aceptación Android exige dispositivo y evidencia explícita.
+
+## Fundamento y alcance ISTQB
+
+- CT-MAT 1.6–1.8 y 3.2: estrategia por riesgos y niveles móviles; 4.2 y 5: entorno y automatización adecuados. Por ello el navegador no sustituye teclado, red ni actualización Android.
+- CTAL-TAE 3.1, 4.3, 5.1 y 7.1: capas mantenibles, pruebas en pipeline y verificación de la automatización. Se reutilizan las suites y el puente existentes; no se añade otro framework ni un objetivo arbitrario de cobertura.
+- CT-AI 1.1.1 y capítulos 4–7: los riesgos específicos de modelos y datos de aprendizaje no aplican a esta aplicación convencional. Usar Codex durante el desarrollo no la convierte en sistema de IA.

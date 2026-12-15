@@ -512,6 +512,7 @@ try {
   await page.getByRole('button',{name:'Subir un semitono'}).click();
   await page.waitForFunction(()=>document.querySelector('.transpose strong')?.textContent==='C#');
   await page.getByRole('button',{name:'Guardar tono en este repertorio'}).click();
+  await page.locator('.reader-saved').filter({hasText:'Guardado en esta aparición: +1 st desde el original.'}).waitFor();
   await page.getByRole('button',{name:'Subir un semitono'}).click();
   await page.waitForFunction(()=>document.querySelector('.transpose strong')?.textContent==='D');
   const beforeAdding=await invoke('get_mobile_library');
