@@ -77,14 +77,16 @@ El smoke anterior se ejecuta en Chromium, no en el móvil. Los siguientes casos 
 | ID | Riesgo / prioridad | Modo | Resultado y evidencia | Limpieza |
 | --- | --- | --- | --- | --- |
 | A1 | pérdida offline / alta | manual | No ejecutado; requiere selector, reinicio de dispositivo y datos sintéticos | Conservar o borrar solo datos de prueba por acción explícita |
-| A2 | tono por aparición / alta | manual | No ejecutado íntegramente; smoke aprobado cubre transporte temporal y original, no dos apariciones | Igual que A1 |
+| A2 | tono por aparición / alta | manual | Aprobado con canción sintética de ejemplo: +1 y 0, transporte temporal +2 descartado al cambiar de aparición y tonos conservados tras reapertura; alineación observada en pantalla | Igual que A1 |
 | A3 | pérdida en archivos/referencias / alta | manual | No ejecutado; requiere selector Android | Eliminar solo archivos de prueba autorizados |
 | A4 | uso móvil/accesibilidad / alta | manual | No ejecutado íntegramente; foco por teclado usado en smoke y Atrás volvió al lector; no acredita IME ni TalkBack | Restaurar cambios de ajustes hechos para la prueba |
-| A5 | pérdida al actualizar / alta | manual | Bloqueado: reinstalación de la misma APK conservó canción sintética, pero falta versión anterior con repertorios y tonos | No desinstalar |
+| A5 | pérdida al actualizar / alta | manual | Aprobado en Samsung para los dos commits identificados abajo; ambos declaran versión 0.2.0 | No desinstalar |
 | A6 | sincronización/conflictos / alta | manual | Bloqueado: sin base y credenciales aisladas ni segundo cliente verificados | No usar producción |
 | A7 | acceso LAN / media | manual | Bloqueado: sin PC de prueba y enlace Escenario aislado verificados | No compartir el enlace |
 
 Evidencia 2026-12-15: APK `114c383` (SHA-256 `57a3f50569be031d166213dca10bdfb4a6a819d4205410616f281235d66908f4`) en Samsung SM-S901B, Android 16. Smoke por foco: aprobado dos veces, incluida una tras reinstalar la misma APK con `adb install -r`; la canción de ejemplo persistió. Primer intento del script ejercitó el recorrido pero falló por codificación de consola al imprimir; se corrigió y ejecutó de nuevo completo. El smoke no ejecuta A1–A7 íntegros.
+
+Evidencia A5 (2026-12-15): en Samsung SM-S901B, Android 16, se creó el repertorio sintético `E2E_Prueba_2026` con dos apariciones de «Una luz en el camino», primera +1 st y segunda original. Se instaló sin desinstalar la APK anterior de CI `b7354ab` (versión 0.2.0, SHA-256 de APK `31804e78c14c7fa249ef560706f4393d2d615d9a82302c354ca2b3aa5bf53129`), se abrió y se observaron ambas entradas y tonos; después se instaló encima la APK corregida `114c383` (versión 0.2.0, SHA-256 de APK indicado arriba), se cerró el proceso y se reabrió. Las dos referencias y tonos permanecieron visibles. Los certificados verificados por ambos jobs CI tienen SHA-256 `ec7beffe8f363dd048d0ae2a8d2980d35663d844d16884cf8107e143044e1128`; Android aceptó ambas instalaciones sin borrar datos. Es una actualización entre commits distintos con el mismo número de versión, no una prueba entre versionCodes distintos. La evidencia puntual de la interfaz se conserva fuera de Git en el directorio temporal de la sesión. Los datos sintéticos permanecen en el dispositivo.
 
 Requisitos, acciones y resultados esperados concretos de cada ID figuran a continuación. Registrar fecha, APK, dispositivo y resultado por paso. Como siguiente paso opcional se puede evaluar un laboratorio remoto de dispositivos, sin añadir runners ni matrices permanentes antes de justificar recursos y privacidad.
 
