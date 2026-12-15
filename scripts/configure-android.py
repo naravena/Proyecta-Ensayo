@@ -65,20 +65,84 @@ hook.write_text(text)
 activity = android / 'app/src/main/java/es/proyecta/ensayo/MainActivity.kt'
 activity.write_text('''package es.proyecta.ensayo
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
+  @Volatile private var webViewRef: WebView? = null
+  @Volatile private var pendingLanUrl: String? = null
+
+  private inner class AndroidBridge {
+    @JavascriptInterface
+    fun consumePendingLanUrl(): String? {
+      val current = pendingLanUrl
+      pendingLanUrl = null
+      return current
+    }
+  }
+
+  private fun isProyectaLanUri(raw: String?): Boolean {
+    if (raw.isNullOrBlank()) return false
+    val uri = runCatching { Uri.parse(raw.trim()) }.getOrNull() ?: return false
+    if (uri.scheme != "http" || !uri.userInfo.isNullOrEmpty()) return false
+    val host = uri.host ?: return false
+    val parts = host.split('.')
+    if (parts.size != 4) return false
+    val octets = parts.map { it.toIntOrNull() ?: return false }
+    if (octets.any { it !in 0..255 }) return false
+    val isPrivate = octets[0] == 10
+      || (octets[0] == 172 && octets[1] in 16..31)
+      || (octets[0] == 192 && octets[1] == 168)
+      || octets[0] == 127
+      || (octets[0] == 169 && octets[1] == 254)
+    if (!isPrivate) return false
+    val role = uri.getQueryParameter("role")
+    val key = uri.getQueryParameter("key")
+    return (role == "remote" || role == "stage") && key != null && key.length == 32 && key.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' }
+  }
+
+  private fun captureIntent(intent: Intent?, dispatchLive: Boolean) {
+    if (intent?.action != Intent.ACTION_VIEW) return
+    val raw = intent.dataString ?: return
+    if (!isProyectaLanUri(raw)) return
+    pendingLanUrl = raw
+    if (dispatchLive) {
+      val webView = webViewRef ?: return
+      val quoted = JSONObject.quote(raw)
+      webView.post {
+        webView.evaluateJavascript("window.__PROYECTA_RECEIVE_LAN_URL__?.($quoted)", null)
+      }
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    captureIntent(intent, dispatchLive = false)
     ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { view, insets ->
       val padding = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
       view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
       WindowInsetsCompat.CONSUMED
     }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    captureIntent(intent, dispatchLive = true)
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    webViewRef = webView
+    webView.addJavascriptInterface(AndroidBridge(), "ProyectaAndroidBridge")
   }
 }
 ''')
@@ -90,12 +154,25 @@ res = android / 'app/src/main/res'
 </vector>''')
 manifest = android / 'app/src/main/AndroidManifest.xml'
 text = manifest.read_text().replace('@mipmap/ic_launcher', '@drawable/proyecta_icon')
+if 'android.permission.CAMERA' not in text:
+    text = text.replace('<application', '<uses-permission android:name="android.permission.CAMERA" />\n    <application', 1)
 # The private database now stores a runtime Turso token: exclude it from backups.
 text = text.replace('android:allowBackup="true"', 'android:allowBackup="false"')
 if 'android:allowBackup=' not in text:
     text = text.replace('<application', '<application android:allowBackup="false"', 1)
 if 'android:windowSoftInputMode=' not in text:
-    text = text.replace('android:exported="true">', 'android:exported="true"\n            android:windowSoftInputMode="adjustResize">')
+    text = text.replace('android:exported="true">', 'android:exported="true"\n            android:launchMode="singleTop"\n            android:windowSoftInputMode="adjustResize">')
+elif 'android:launchMode=' not in text:
+    text = text.replace('android:windowSoftInputMode=', 'android:launchMode="singleTop"\n            android:windowSoftInputMode=')
+if '<data android:scheme="http"' not in text:
+    intent_filter = """            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+            </intent-filter>
+        </activity>"""
+    text = text.replace('</activity>', intent_filter, 1)
 # Exclude private credentials and SQLite WALs from both cloud and device transfer.
 xml = res / 'xml'
 xml.mkdir(exist_ok=True)
