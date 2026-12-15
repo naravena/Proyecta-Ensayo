@@ -14,7 +14,7 @@ export function songEditorMarkup(song = null) {
     ${field('chords','Acordes generales (opcional)',song?.chords,{multiline:true,rows:2,mono:true})}
     ${field('notes','Notas para ensayar',song?.notes,{multiline:true,rows:3})}
     <p id="form-error" role="alert" tabindex="-1"></p>
-    <div class="dialog-actions editor-actions">${button('close','Cancelar')}<button class="button primary" type="submit">Guardar canción</button></div>
+    <div class="dialog-actions editor-actions">${button('close','Cancelar',null,'text-button')}<button class="button primary" type="submit">Guardar canción</button></div>
     <p class="helper">Se guarda en este dispositivo, también sin Internet. Editar el tono aquí cambia la tonalidad original.</p>
   </form>`;
 }
