@@ -24,3 +24,5 @@ Completa el cambio solicitado con una solución mantenible y comprobaciones prop
 
 ## Continuidad
 Actualiza solo documentación afectada y resume resultado, validación y limitaciones reales. El plan histórico está en [REDISENO.md](docs/REDISENO.md); consulta únicamente la sección relevante. Las opciones de herramientas y medición están en [AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), no son requisitos de arranque.
+
+- Usa ramas temporales y PR pequeños hacia `main`; consulta [CONTRIBUTING.md](CONTRIBUTING.md). Integrar no implica publicar.
