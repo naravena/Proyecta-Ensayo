@@ -33,7 +33,7 @@ export function libraryMarkup(hint) {
   return `<section class="catalog"><h1>Tus canciones</h1>
     <label class="search">${icon('search')}<input id="search" type="search" value="${esc(state.query)}" placeholder="Buscar título, artista o letra" aria-label="Buscar canciones" autocomplete="off" /></label>
     <div class="filter-chips" aria-label="Filtrar canciones"><button type="button" data-action="all-songs" aria-pressed="${!state.inSetlistsOnly}">Todas</button><button type="button" data-action="setlist-songs" aria-pressed="${state.inSetlistsOnly}">En repertorios</button></div>
-    <div class="page-actions catalog-actions">${button('import','Importar','down','primary')}${button('export','Exportar canciones','up','primary')}</div>
+    <div class="page-actions catalog-actions">${button('import','Importar','down','tonal')}${button('export','Exportar canciones','up')}</div>
     <p class="helper">${esc(hint)}</p><div id="song-list">${songList()}</div>
     ${state.library.songs.length ? `<button type="button" class="button primary create-song" data-action="new-song" aria-label="Nueva canción">${icon('plus')}Crear canción</button>` : ''}
   </section>`;
@@ -43,5 +43,5 @@ export function songActionsMarkup(id) {
   const song = songById(id);
   if (!song) throw new Error('La canción ya no está disponible.');
   return `<div class="dialog-heading"><h2>${esc(song.title)}</h2></div><p class="helper">Gestionar canción</p>
-    <div class="sheet-actions">${button('edit-selected-song','Editar canción','edit','primary')}${button('add-selected-to-setlist','Añadir a repertorio','plus','primary')}${button('export-selected-song','Exportar canción','up','primary')}${button('delete-selected-song','Eliminar canción','trash','danger-text')}${button('close','Cerrar')}</div>`;
+    <div class="sheet-actions">${button('edit-selected-song','Editar canción','edit','text-button sheet-item')}${button('add-selected-to-setlist','Añadir a repertorio','plus','text-button sheet-item')}${button('export-selected-song','Exportar canción','up','text-button sheet-item')}${button('delete-selected-song','Eliminar canción','trash','danger-text sheet-item')}${button('close','Cerrar',null,'text-button')}</div>`;
 }

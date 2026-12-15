@@ -32,7 +32,6 @@ export function readerMarkup(song, context) {
   const index = setlist?.entries.findIndex(entry => entry.id === context.entryId) ?? -1;
   const entry = setlist?.entries[index];
   return `<div class="reader ${setlist ? 'reader-with-setlist' : ''}">${setlist ? setlistPanel(setlist, context) : ''}<div class="reader-page">
-    <header class="reader-header"><button type="button" class="icon-button" data-action="back" aria-label="Volver">${icon('back')}</button><span>${esc(setlist?.name || 'Lector')}</span><button type="button" class="icon-button" data-action="edit-song" aria-label="Editar canción">${icon('edit')}</button></header>
     <section class="reader-body"><div class="reader-title"><h1>${esc(song.title)}</h1><p>${esc(song.artist || song.author || 'Sin artista ni autor')}${song.artist && song.author ? ` · Autor: ${esc(song.author)}` : ''}</p><p class="reader-metadata">${[song.bpm ? `${song.bpm} BPM` : '', song.timeSignature].filter(Boolean).map(esc).join(' · ')}</p></div>
     ${readerControls(song, original, context, entry)}
     <article class="song-content" aria-label="Letra y notas">

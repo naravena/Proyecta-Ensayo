@@ -8,12 +8,14 @@
 #setlist-form .setlist-song strong { min-width: 6rem; }
 #setlist-form .setlist-song small { font-size: var(--type-label); }
 #setlist-form .entry-actions { flex-wrap: wrap; }
-#setlist-form .entry-actions button { min-width: var(--control-min); min-height: var(--control-min); font-size: var(--type-body); border-radius: var(--radius-full); }
+#setlist-form .entry-actions button { min-width: var(--control-min); min-height: var(--control-min); font-size: var(--type-body); border: 0; background: var(--color-surface-container); color: var(--color-on-surface-variant); border-radius: var(--radius-full); }
 #setlist-form .field, #add-to-setlist-form .field { font-size: var(--type-body); }
-dialog[data-kind='add-to-setlist'] { margin: auto auto var(--safe-bottom); border-radius: var(--radius-large) var(--radius-large) 0 0; }
+dialog[data-kind='add-to-setlist'] { margin: auto auto var(--safe-bottom); background: var(--color-surface-container-low); border-radius: var(--radius-extra-large) var(--radius-extra-large) 0 0; }
+dialog[data-kind='add-to-setlist']::before { content: ''; display: block; width: 2rem; height: .25rem; border-radius: var(--radius-full); background: var(--color-outline); margin: 0 auto var(--space-5); }
 .keep-reading-key { display: flex !important; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; min-height: var(--control-min); line-height: var(--line-body); }
 .keep-reading-key input { width: 1.5rem; height: 1.5rem; flex: none; accent-color: var(--accent); }
-@media (min-width: 840px) { .setlist-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 600px) { .setlist-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 599px) {
-  dialog[data-kind='setlist'] { width: calc(100% - var(--safe-left) - var(--safe-right)); max-width: none; max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom)); border-radius: 0; padding: var(--space-4); }
+  dialog[data-kind='setlist'] { width: calc(100% - var(--safe-left) - var(--safe-right)); max-width: none; height: calc(100dvh - var(--safe-top) - var(--safe-bottom)); max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom)); margin: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); border-radius: 0; padding: 0 var(--space-4) var(--space-4); }
+  dialog[data-kind='setlist'] .dialog-heading { position: sticky; top: 0; z-index: 2; background: var(--color-surface-container-high); padding: var(--space-3) 0; margin-bottom: var(--space-4); }
 }

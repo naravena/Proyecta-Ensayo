@@ -26,7 +26,7 @@ export function setlistEditorMarkup() {
     ${!state.library.songs.length ? '<p class="helper">Crea o importa canciones en Canciones para poder añadirlas.</p>' : ''}
     <p id="form-error" role="alert" tabindex="-1"></p><div class="dialog-actions">
       ${state.library.setlists.some(item => item.id === setlist.id) ? button('delete-setlist','Eliminar repertorio',null,'danger-text') : ''}
-      ${button('close','Cancelar')}<button class="button primary" type="submit">Guardar repertorio</button></div></form>`;
+      ${button('close','Cancelar',null,'text-button')}<button class="button primary" type="submit">Guardar repertorio</button></div></form>`;
 }
 
 export function addToSetlistMarkup() {
@@ -39,8 +39,8 @@ export function addToSetlistMarkup() {
     <label class="keep-reading-key"><input type="checkbox" name="keepTransport" checked /> Guardar el transporte actual: ${esc(context.readingKey || 'sin tonalidad indicada')} (${context.semitones > 0 ? '+' : ''}${context.semitones} st)</label>
     <p class="helper">Desmarca para usar el tono original: ${esc(song.key?.trim() || 'sin tonalidad indicada')} (0 st). Se añade una nueva aparición, aunque la canción ya esté en el repertorio.</p>
     <p class="local-notice">Solo en este dispositivo. Todavía no se sincroniza. La canción original no cambia.</p>
-    <p id="form-error" role="alert" tabindex="-1"></p><div class="dialog-actions">${button('close','Cancelar')}<button type="submit" class="button primary">Añadir canción al repertorio</button></div>`
-    : `<p class="helper">Aún no tienes repertorios. Crea uno, vuelve al lector y elige Añadir a repertorio.</p><div class="dialog-actions">${button('close','Cancelar')}${button('new-setlist','Crear repertorio','plus','primary')}</div>`}
+    <p id="form-error" role="alert" tabindex="-1"></p><div class="dialog-actions">${button('close','Cancelar',null,'text-button')}<button type="submit" class="button primary">Añadir canción al repertorio</button></div>`
+    : `<p class="helper">Aún no tienes repertorios. Crea uno, vuelve al lector y elige Añadir a repertorio.</p><div class="dialog-actions">${button('close','Cancelar',null,'text-button')}${button('new-setlist','Crear repertorio','plus','primary')}</div>`}
   </form>`;
 }
 

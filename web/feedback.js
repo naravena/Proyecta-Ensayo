@@ -46,7 +46,11 @@ export function closeDialog() {
   document.dispatchEvent(new CustomEvent('dialog-closed'));
 }
 
+const backdropDismissible = new Set(['import', 'export', 'song-actions', 'confirm', 'add-to-setlist', 'conflict', 'conflict-confirm']);
 modal.addEventListener('cancel', event => { event.preventDefault(); closeDialog(); });
+modal.addEventListener('click', event => {
+  if (event.target === modal && backdropDismissible.has(state.dialog)) closeDialog();
+});
 
 export function confirmDelete(title, text, action, cancelAction = 'close') {
   showDialog(`<div class="dialog-heading"><h2>${esc(title)}</h2></div><p>${esc(text)}</p><p id="form-error" role="alert" tabindex="-1"></p><div class="dialog-actions">${button(cancelAction,'Cancelar')}${button(action,'Eliminar',null,'danger')}</div>`);
