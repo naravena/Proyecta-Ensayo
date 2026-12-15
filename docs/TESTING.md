@@ -68,6 +68,26 @@ Evidencia 2026-12-15: Samsung SM-S901B, Android 16, APK de CI `114c383` instalad
 
 El smoke anterior se ejecuta en Chromium, no en el móvil. Los siguientes casos son **manuales** y están pendientes hasta registrar una ejecución; no se necesita compilar una APK para preparar el plan. Selecciona los pertinentes según el cambio, ejecutando A1–A4 como recorrido básico. Una APK disponible no implica que todos los checks hayan pasado ni que la aplicación esté aceptada.
 
+### Niveles y estado de ejecución (Samsung SM-S901B, Android 16)
+
+- **Smoke:** `python scripts/android-e2e-smoke.py --serial SERIAL_ADB --evidence-dir RUTA_FUERA_DEL_REPOSITORIO`. Requiere la canción sintética incorporada «Una luz en el camino», añadida desde la biblioteca vacía; no elimina datos. Comprueba biblioteca, apertura, transporte y navegación por foco accesible. En fallo guarda paso, captura y logcat filtrado al proceso en la carpeta indicada: puede contener datos privados, revísalos antes de compartir. No usa depuración de WebView.
+- **Regresión:** A1–A4 según sus pasos siguientes; una ejecución parcial no aprueba el caso entero. Para A1–A3 usa exclusivamente archivos y canciones identificables de prueba.
+- **Instalación/actualización:** A5, solo antes de distribuir cambios relevantes. Nunca borres datos como preparación habitual. La prueba de instalación limpia histórica fue expresamente autorizada; no repetirla por rutina.
+
+| ID | Riesgo / prioridad | Modo | Resultado y evidencia | Limpieza |
+| --- | --- | --- | --- | --- |
+| A1 | pérdida offline / alta | manual | No ejecutado; requiere selector, reinicio de dispositivo y datos sintéticos | Conservar o borrar solo datos de prueba por acción explícita |
+| A2 | tono por aparición / alta | manual | No ejecutado íntegramente; smoke aprobado cubre transporte temporal y original, no dos apariciones | Igual que A1 |
+| A3 | pérdida en archivos/referencias / alta | manual | No ejecutado; requiere selector Android | Eliminar solo archivos de prueba autorizados |
+| A4 | uso móvil/accesibilidad / alta | manual | No ejecutado íntegramente; foco por teclado usado en smoke y Atrás volvió al lector; no acredita IME ni TalkBack | Restaurar cambios de ajustes hechos para la prueba |
+| A5 | pérdida al actualizar / alta | manual | Bloqueado: reinstalación de la misma APK conservó canción sintética, pero falta versión anterior con repertorios y tonos | No desinstalar |
+| A6 | sincronización/conflictos / alta | manual | Bloqueado: sin base y credenciales aisladas ni segundo cliente verificados | No usar producción |
+| A7 | acceso LAN / media | manual | Bloqueado: sin PC de prueba y enlace Escenario aislado verificados | No compartir el enlace |
+
+Evidencia 2026-12-15: APK `114c383` (SHA-256 `57a3f50569be031d166213dca10bdfb4a6a819d4205410616f281235d66908f4`) en Samsung SM-S901B, Android 16. Smoke por foco: aprobado dos veces, incluida una tras reinstalar la misma APK con `adb install -r`; la canción de ejemplo persistió. Primer intento del script ejercitó el recorrido pero falló por codificación de consola al imprimir; se corrigió y ejecutó de nuevo completo. El smoke no ejecuta A1–A7 íntegros.
+
+Requisitos, acciones y resultados esperados concretos de cada ID figuran a continuación. Registrar fecha, APK, dispositivo y resultado por paso. Como siguiente paso opcional se puede evaluar un laboratorio remoto de dispositivos, sin añadir runners ni matrices permanentes antes de justificar recursos y privacidad.
+
 ### Preparación y registro
 
 - Usa un teléfono Android ARM64 compatible, una instalación y canciones sintéticas de prueba. Anota modelo, Android/WebView, orientación, versión y commit de la APK, fecha y resultado de los checks. Para A5 se necesitan dos APK compatibles firmadas con el mismo certificado y una instalación anterior con datos de prueba. Para A6 se necesita una base Turso **aislada**, credenciales de prueba y, para conflictos, un segundo cliente; para A7, un PC de prueba en la misma red.
