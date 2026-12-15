@@ -1,6 +1,6 @@
 import { state } from './state.js';
 import { esc } from './format.js';
-import { button } from './components.js';
+import { button, linearProgress } from './components.js';
 
 export function cloudHint() {
   const status = state.cloudStatus;
@@ -9,7 +9,8 @@ export function cloudHint() {
 
 export function connectionStateMarkup() {
   const status = state.cloudStatus;
-  return `<div class="connection-banner"><strong>Copia local disponible</strong><p>${state.library.songs.length} canciones para leer sin Internet. Los repertorios y sus tonos siguen solo en este dispositivo.</p></div>
+  return `${state.syncing ? linearProgress(state.connection.operation || 'Sincronizando') : ''}
+    <div class="connection-banner"><strong>Copia local disponible</strong><p>${state.library.songs.length} canciones para leer sin Internet. Los repertorios y sus tonos siguen solo en este dispositivo.</p></div>
     <div class="connection-banner"><strong>${status.configured ? 'Configuración Turso guardada' : 'Turso sin configurar'}</strong><p>${status.configured ? `${status.writeEnabled ? 'Envío activado' : 'Solo consulta'}. Guardar una configuración no demuestra conectividad actual.` : 'Puedes seguir usando tu cancionero local.'}</p>${status.lastSync ? `<p>Última actualización registrada: ${esc(new Date(status.lastSync).toLocaleString('es-ES'))}</p>` : ''}</div>
     ${state.syncing ? `<p class="connection-banner" role="status">${esc(state.connection.operation)}…</p>` : ''}
     ${state.connection.error ? `<p class="connection-error" role="alert">${esc(state.connection.error)} Los datos locales se conservan. Puedes corregir la configuración o reintentar.</p>` : ''}
@@ -19,20 +20,48 @@ export function connectionStateMarkup() {
 }
 
 export function connectionMarkup() {
-  return `<section class="connections"><h1>Conecta tu cancionero</h1><div id="connection-state">${connectionStateMarkup()}</div>
-    <section class="panel"><h2>Cancionero compartido · Turso</h2><form id="cloud-form">
-    <label for="cloud-url">URL de la base de datos</label><input id="cloud-url" name="url" class="field" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" required value="${esc(state.cloudStatus.url || 'libsql://proyecta-dev-naravena.aws-eu-west-1.turso.io')}" />
-    <label for="cloud-token">Token de esta base</label><input id="cloud-token" name="token" class="field" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${state.cloudStatus.configured ? 'Vacío para mantener el guardado' : 'Pega el token de esta base'}" ${state.cloudStatus.configured ? '' : 'required'} />
-    <label class="cloud-option"><input type="checkbox" name="writeEnabled" ${!state.cloudStatus.configured || state.cloudStatus.writeEnabled ? 'checked' : ''} /> Enviar mis ediciones y eliminaciones al grupo</label>
-    <p class="helper">Desmarca para usar un token de solo lectura. El token se guarda únicamente en el almacenamiento privado de la app; no se exporta ni se devuelve al consultar estado. Si cambias de base, introduce otro token. Equipo de confianza: los permisos reales son los del token.</p>
-    <p id="form-error" role="alert" tabindex="-1"></p><button class="button ${state.cloudStatus.configured ? 'tonal' : 'primary'}" type="submit" data-connection>Guardar conexión y descargar</button></form>
-    <div class="page-actions">${state.cloudStatus.configured ? `<button type="button" class="button primary" data-action="cloud-sync" data-connection ${!state.cloudStatus.writeEnabled ? 'disabled' : ''}>Sincronizar cambios</button><button type="button" class="button tonal" data-action="cloud-pull" data-connection>Actualizar desde Turso</button><button type="button" class="button danger-text" data-action="cloud-disconnect" data-connection>Desconectar</button>` : ''}</div><p class="helper">Desconectar elimina la configuración del token, no tus canciones. La conexión inicial descarga; no sube masivamente el cancionero.</p></section>
-    <section class="panel"><h2>Descargar por Wi-Fi</h2><ol><li>Abre Proyecta en el PC y activa LAN.</li><li>Conecta ambos dispositivos a la misma Wi-Fi o punto de acceso.</li><li>Pega el enlace de Escenario (no el de control remoto).</li></ol>
-    <label for="lan-url">Enlace de Escenario</label><input id="lan-url" class="field" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Pega aquí el enlace privado del PC" />
-    <p class="helper">Solo HTTP a una IP privada/local, sin redirecciones ni proxies. Máximo 16 MB. El enlace caduca al reiniciar LAN. No hay escáner QR integrado: usa la cámara del teléfono y copia su enlace.</p>
-    <button type="button" class="button primary" data-action="download" data-connection>Descargar canciones</button><div id="lan-state">${lanStateMarkup()}</div>
-    <p class="helper">Wi-Fi añade canciones nuevas y omite duplicados. No envía tus ediciones al PC ni sincroniza repertorios. Las canciones descargadas quedan disponibles sin conexión.</p></section>
-    <section class="panel"><h2>Usar un archivo</h2><div class="page-actions">${button('import','Importar archivo','down','tonal')}${button('export','Exportar canciones','up')}</div><p class="helper">JSON o ChordPro de entrada; salida JSON con notas, sin repertorios.</p></section></section>`;
+  const filter = state.connectFilter || 'all';
+  const showCloud = filter === 'all' || filter === 'cloud';
+  const showWifi = filter === 'all' || filter === 'wifi';
+  const showFile = filter === 'all' || filter === 'file';
+
+  return `<section class="connections">
+    <h1>Conecta tu cancionero</h1>
+    <div class="filter-chips connect-chips" aria-label="Filtrar métodos de conexión">
+      <button type="button" data-connect-filter="all" aria-pressed="${filter === 'all'}">Todo</button>
+      <button type="button" data-connect-filter="cloud" aria-pressed="${filter === 'cloud'}">Nube Turso</button>
+      <button type="button" data-connect-filter="wifi" aria-pressed="${filter === 'wifi'}">Wi-Fi LAN</button>
+      <button type="button" data-connect-filter="file" aria-pressed="${filter === 'file'}">Archivo</button>
+    </div>
+    <div class="connections-layout">
+      <div class="connections-main">
+        ${showCloud ? `<section class="panel"><h2>Cancionero compartido · Turso</h2>
+          <form id="cloud-form">
+            <label for="cloud-url">URL de la base de datos</label><input id="cloud-url" name="url" class="field" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" required value="${esc(state.cloudStatus.url || 'libsql://proyecta-dev-naravena.aws-eu-west-1.turso.io')}" />
+            <label for="cloud-token">Token de esta base</label><input id="cloud-token" name="token" class="field" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${state.cloudStatus.configured ? 'Vacío para mantener el guardado' : 'Pega el token de esta base'}" ${state.cloudStatus.configured ? '' : 'required'} />
+            <label class="cloud-option"><input type="checkbox" name="writeEnabled" ${!state.cloudStatus.configured || state.cloudStatus.writeEnabled ? 'checked' : ''} /> Enviar mis ediciones y eliminaciones al grupo</label>
+            <p id="form-error" role="alert" tabindex="-1"></p>
+            <button class="button ${state.cloudStatus.configured ? 'tonal' : 'primary'}" type="submit" data-connection>Guardar conexión y descargar</button>
+          </form>
+          <div class="page-actions">${state.cloudStatus.configured ? `<button type="button" class="button primary" data-action="cloud-sync" data-connection ${!state.cloudStatus.writeEnabled ? 'disabled' : ''}>Sincronizar cambios</button><button type="button" class="button tonal" data-action="cloud-pull" data-connection>Actualizar desde Turso</button><button type="button" class="button danger-text" data-action="cloud-disconnect" data-connection>Desconectar</button>` : ''}</div>
+          <details class="tech-details"><summary>Detalles de seguridad y permisos</summary><p class="helper">Desmarca el envío para usar un token de solo lectura. El token se guarda únicamente en el almacenamiento privado de la app; no se exporta ni se devuelve al consultar estado. Desconectar elimina el token, no tus canciones.</p></details>
+        </section>` : ''}
+        ${showWifi ? `<section class="panel"><h2>Descargar por Wi-Fi</h2>
+          <label for="lan-url">Enlace de Escenario</label><input id="lan-url" class="field" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Pega aquí el enlace privado del PC" />
+          <button type="button" class="button primary" data-action="download" data-connection>Descargar canciones</button>
+          <div id="lan-state">${lanStateMarkup()}</div>
+          <details class="tech-details"><summary>Pasos y requisitos de red local</summary>
+            <ol><li>Abre Proyecta en el PC y activa LAN.</li><li>Conecta ambos dispositivos a la misma Wi-Fi o punto de acceso.</li><li>Pega el enlace de Escenario (no el de control remoto).</li></ol>
+            <p class="helper">Solo HTTP a una IP privada/local, sin redirecciones ni proxies. Máximo 16 MB. Wi-Fi añade canciones nuevas y omite duplicados; no envía cambios al PC.</p>
+          </details>
+        </section>` : ''}
+      </div>
+      <aside class="connections-supporting">
+        <div id="connection-state">${connectionStateMarkup()}</div>
+        ${showFile ? `<section class="panel"><h2>Usar un archivo</h2><div class="page-actions">${button('import','Importar archivo','down','tonal')}${button('export','Exportar canciones','up')}</div><p class="helper">JSON o ChordPro de entrada; salida JSON con notas, sin repertorios.</p></section>` : ''}
+      </aside>
+    </div>
+  </section>`;
 }
 
 export function lanStateMarkup() {

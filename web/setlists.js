@@ -3,10 +3,43 @@ import { esc } from './format.js';
 import { button, icon, empty } from './components.js';
 import { songById } from './catalog.js';
 
+function setlistDetailPane() {
+  if (!state.library.setlists.length) return '';
+  const selected = (state.previewSetlistId && state.library.setlists.find(s => s.id === state.previewSetlistId)) || state.library.setlists[0];
+  return `<aside class="setlists-detail-pane" aria-label="Detalle del repertorio">
+    <div class="detail-header">
+      <div>
+        <p class="eyebrow">Repertorio seleccionado</p>
+        <h2>${esc(selected.name)}</h2>
+        <p class="helper detail-meta">${esc(selected.date || 'Sin fecha')} · ${selected.entries.length} ${selected.entries.length === 1 ? 'canción' : 'canciones'} · Solo en este dispositivo</p>
+      </div>
+      <button type="button" class="button tonal" data-setlist="${esc(selected.id)}">Editar repertorio</button>
+    </div>
+    ${selected.entries.length
+      ? `<ol class="setlist-preview-entries">${selected.entries.map((entry, idx) => {
+          const song = songById(entry.songId);
+          return `<li>
+            <button type="button" class="setlist-preview-row" data-open-setlist-id="${esc(selected.id)}" data-open-entry-id="${esc(entry.id)}">
+              <span class="entry-index">${idx + 1}</span>
+              <span class="song-info"><strong>${esc(song?.title || 'Canción no disponible')}</strong><span>Original: ${esc(song?.key?.trim() || 'sin tonalidad')} · ${entry.semitones ? `${entry.semitones > 0 ? '+' : ''}${entry.semitones} st` : 'Original'}</span></span>
+            </button>
+          </li>`;
+        }).join('')}</ol>`
+      : '<p class="helper">Este repertorio aún no tiene canciones. Edítalo para añadir el orden de ensayo.</p>'}
+  </aside>`;
+}
+
 export function setlistsMarkup() {
-  return `<section class="setlists"><div class="page-heading"><h1>Tus repertorios</h1><button type="button" class="button primary" data-action="new-setlist" aria-label="Nuevo repertorio">${icon('plus')}Crear</button></div>
-    <p class="local-notice">Solo en este dispositivo. Los repertorios y sus tonos todavía no se sincronizan.</p>
-    ${state.library.setlists.length ? `<div class="setlist-list">${state.library.setlists.map(setlist => `<button type="button" class="set-card" data-setlist="${esc(setlist.id)}"><strong>${esc(setlist.name)}</strong><span>${esc(setlist.date || 'Sin fecha')} · ${setlist.entries.length} canciones</span></button>`).join('')}</div>` : empty('Un ensayo empieza aquí', 'Reúne las canciones, ordénalas y guarda la tonalidad de cada aparición.', button('new-setlist','Crear repertorio','plus','primary'))}
+  const activeId = (state.previewSetlistId && state.library.setlists.some(s => s.id === state.previewSetlistId)) ? state.previewSetlistId : state.library.setlists[0]?.id;
+  return `<section class="setlists">
+    <div class="setlists-layout ${state.library.setlists.length ? 'has-items' : ''}">
+      <div class="setlists-list-pane">
+        <div class="page-heading"><h1>Tus repertorios</h1><button type="button" class="button primary" data-action="new-setlist" aria-label="Nuevo repertorio">${icon('plus')}Crear</button></div>
+        <p class="local-notice">Solo en este dispositivo. Los repertorios y sus tonos todavía no se sincronizan.</p>
+        ${state.library.setlists.length ? `<div class="setlist-list">${state.library.setlists.map(setlist => `<button type="button" class="set-card ${setlist.id === activeId ? 'is-selected' : ''}" data-setlist="${esc(setlist.id)}"><span class="set-icon" aria-hidden="true">${icon('list')}</span><span class="set-card-body"><strong>${esc(setlist.name)}</strong><span>${esc(setlist.date || 'Sin fecha')} · ${setlist.entries.length} canciones</span></span></button>`).join('')}</div>` : empty('Un ensayo empieza aquí', 'Reúne las canciones, ordénalas y guarda la tonalidad de cada aparición.', button('new-setlist','Crear repertorio','plus','primary'))}
+      </div>
+      ${setlistDetailPane()}
+    </div>
   </section>`;
 }
 

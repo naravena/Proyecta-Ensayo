@@ -31,7 +31,7 @@
 .view-options button { flex:1; min-height:var(--control-min); background:transparent; color:var(--muted); border:0; border-radius:var(--radius-full); font-weight:var(--weight-medium); font-size:var(--type-label); }
 .view-options button[aria-pressed=true] { color:var(--color-on-secondary-container); background:var(--color-secondary-container); }
 .song-section { margin:var(--space-6) 0; }
-.song-section h2,.song-notes h2 { font-size:var(--type-label-small); color:var(--accent); text-transform:uppercase; letter-spacing:.06em; margin-bottom:var(--space-4); }
+.song-section h2,.song-notes h2 { font-size:var(--md-sys-typescale-title-small-size); line-height:var(--md-sys-typescale-title-small-line); color:var(--accent); letter-spacing:.01em; margin-bottom:var(--space-4); }
 .lyrics,.chart { font-size:var(--reading-size); line-height:1.8; }
 .lyrics { white-space:pre-wrap; overflow-wrap:anywhere; }
 .chart { overflow-x:auto; padding-bottom:var(--space-2); }

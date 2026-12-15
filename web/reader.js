@@ -1,6 +1,6 @@
 import { state } from './state.js';
 import { esc } from './format.js';
-import { button, icon } from './components.js';
+import { button } from './components.js';
 import { chartMarkup } from './charts.js';
 import { songById } from './catalog.js';
 
@@ -26,20 +26,32 @@ function setlistPanel(setlist, context) {
     <p class="helper">Cada aparición conserva su propio ajuste. Las canciones originales no cambian.</p></aside>`;
 }
 
+function thumbBar(song, context) {
+  return `<div class="reader-thumbbar" aria-label="Control rápido de lectura">
+    <button type="button" class="tonal thumb-step" data-action="quick-transpose-down" aria-label="Transporte rápido −1 st" ${context.semitones <= -12 ? 'disabled' : ''}>−1 st</button>
+    <span class="thumb-key" aria-hidden="true">${esc(song.key?.trim() || '—')} (${offset(context.semitones)})</span>
+    <button type="button" class="tonal thumb-step" data-action="quick-transpose-up" aria-label="Transporte rápido +1 st" ${context.semitones >= 12 ? 'disabled' : ''}>+1 st</button>
+  </div>`;
+}
+
 export function readerMarkup(song, context) {
   const original = songById(context.id);
   const setlist = state.library.setlists.find(item => item.id === context.setlistId);
   const index = setlist?.entries.findIndex(entry => entry.id === context.entryId) ?? -1;
   const entry = setlist?.entries[index];
-  return `<div class="reader ${setlist ? 'reader-with-setlist' : ''}">${setlist ? setlistPanel(setlist, context) : ''}<div class="reader-page">
-    <section class="reader-body"><div class="reader-title"><h1>${esc(song.title)}</h1><p>${esc(song.artist || song.author || 'Sin artista ni autor')}${song.artist && song.author ? ` · Autor: ${esc(song.author)}` : ''}</p><p class="reader-metadata">${[song.bpm ? `${song.bpm} BPM` : '', song.timeSignature].filter(Boolean).map(esc).join(' · ')}</p></div>
-    ${readerControls(song, original, context, entry)}
-    <article class="song-content" aria-label="Letra y notas">
-      ${state.showChords && song.chords ? `<section class="song-section"><h2>Acordes generales</h2><div class="chart" tabindex="0" aria-label="Acordes generales, desplazamiento horizontal">${chartMarkup(song.chords)}</div></section>` : ''}
-      ${song.slides.map((slide, i) => `<section class="song-section"><h2>${esc(slide.label || `Parte ${i + 1}`)}</h2>${state.showChords && slide.chordsBody ? `<div class="chart" tabindex="0" aria-label="Letra con acordes, desplazamiento horizontal">${chartMarkup(slide.chordsBody)}</div>` : `<div class="lyrics">${esc(slide.body)}</div>`}</section>`).join('')}
-      ${song.notes ? `<aside class="song-notes"><h2>Notas para el ensayo</h2><p>${esc(song.notes)}</p></aside>` : ''}
-    </article>
-    <div class="page-actions">${button('add-to-setlist','Añadir a repertorio','plus','primary')}${button('delete-song','Eliminar canción',null,'danger-text')}</div></section>
-    ${entry ? `<nav class="set-navigation" aria-label="Canciones del repertorio"><button type="button" data-action="previous-song" ${index <= 0 ? 'disabled' : ''}>‹ Anterior</button><span>${index + 1} / ${setlist.entries.length}</span><button type="button" data-action="next-song" ${index >= setlist.entries.length - 1 ? 'disabled' : ''}>Siguiente ›</button></nav>` : ''}
+  return `<div class="reader ${setlist ? 'reader-with-setlist' : 'reader-standalone'}">${setlist ? setlistPanel(setlist, context) : ''}<div class="reader-page">
+    <section class="reader-body">
+      <div class="reader-main">
+        <div class="reader-title"><h1>${esc(song.title)}</h1><p>${esc(song.artist || song.author || 'Sin artista ni autor')}${song.artist && song.author ? ` · Autor: ${esc(song.author)}` : ''}</p><p class="reader-metadata">${[song.bpm ? `${song.bpm} BPM` : '', song.timeSignature].filter(Boolean).map(esc).join(' · ')}</p></div>
+        <div class="reader-tools-inline">${readerControls(song, original, context, entry)}</div>
+        <article class="song-content" aria-label="Letra y notas">
+          ${state.showChords && song.chords ? `<section class="song-section"><h2>Acordes generales</h2><div class="chart" tabindex="0" aria-label="Acordes generales, desplazamiento horizontal">${chartMarkup(song.chords)}</div></section>` : ''}
+          ${song.slides.map((slide, i) => `<section class="song-section"><h2>${esc(slide.label || `Parte ${i + 1}`)}</h2>${state.showChords && slide.chordsBody ? `<div class="chart" tabindex="0" aria-label="Letra con acordes, desplazamiento horizontal">${chartMarkup(slide.chordsBody)}</div>` : `<div class="lyrics">${esc(slide.body)}</div>`}</section>`).join('')}
+          ${song.notes ? `<aside class="song-notes"><h2>Notas para el ensayo</h2><p>${esc(song.notes)}</p></aside>` : ''}
+        </article>
+        <div class="page-actions">${button('add-to-setlist','Añadir a repertorio','plus','primary')}${button('delete-song','Eliminar canción',null,'danger-text')}</div>
+      </div>
+    </section>
+    ${entry ? `<nav class="set-navigation" aria-label="Canciones del repertorio"><button type="button" data-action="previous-song" ${index <= 0 ? 'disabled' : ''}>‹ Anterior</button><span>${index + 1} / ${setlist.entries.length}</span><button type="button" data-action="next-song" ${index >= setlist.entries.length - 1 ? 'disabled' : ''}>Siguiente ›</button></nav>` : thumbBar(song, context)}
   </div></div>`;
 }
