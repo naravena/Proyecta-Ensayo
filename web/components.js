@@ -2,6 +2,9 @@ import { esc } from './format.js';
 
 // Offline Material Symbols Rounded 24dp geometry (CSP-safe, zero textContent leakage).
 const glyphs = {
+  qr: { stroke: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM19 19h2v2h-2z' },
+  remote: { stroke: 'M3 3h18v14H3zM8 21h8v-2H8z' },
+  viewer: { stroke: 'M3 3h18v14H3zM8 21h8v-2H8z' },
   reset: { stroke: 'M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35Z', filled: true },
   more: { stroke: 'M12 7a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm0 6.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm0 6.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z', filled: true },
   up: { stroke: 'M12 4.5 6.5 10l1.4 1.4 3.1-3.1V17h2V8.3l3.1 3.1L17.5 10 12 4.5ZM5 19v-2h14v2H5Z', filled: true },

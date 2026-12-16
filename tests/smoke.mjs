@@ -26,7 +26,7 @@ let bridge=startBridge();
 function invoke(command,args={}) {return new Promise((resolve,reject)=>{pending.push({resolve,reject,command});bridge.stdin.write(JSON.stringify({command,args})+'\n');});}
 const server=createServer(async(request,response)=>{
   const name=request.url==='/'?'index.html':request.url.slice(1);
-  if(!['index.html','app.js','controller.js','state.js','commands.js','native.js','motion.js','format.js','components.js','shell.js','feedback.js','navigation.js','screens.js','styles.css','tokens.css','components.css','screens.css','layout.css','catalog.css','catalog.js','song-form.js','song-files.js','reader.js','charts.js','reader.css','setlists.js','setlists.css','connection-view.js','connections.js','connections.css'].includes(name)){response.writeHead(404).end();return;}
+  if(!['index.html','app.js','controller.js','state.js','commands.js','native.js','motion.js','format.js','components.js','shell.js','feedback.js','navigation.js','screens.js','styles.css','tokens.css','components.css','screens.css','layout.css','catalog.css','catalog.js','song-form.js','song-files.js','reader.js','charts.js','reader.css','setlists.js','setlists.css','remote.js','remote.css','viewer.js','viewer.css','connection-view.js','connections.js','connections.css'].includes(name)){response.writeHead(404).end();return;}
   response.setHeader('content-type',name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html');
   try { response.end(await readFile(resolve(repo,'web',name))); }
   catch { response.writeHead(404).end(); }
@@ -55,6 +55,90 @@ try {
       if (window.failLan) throw new Error('El enlace ha caducado');
       return window.rustInvoke('import_mobile_songs',{filename:'wifi.cho',content:'{title: Descarga local de prueba}\n{key: F}\n[F]Letra recibida por red local'});
     }
+    if (command === 'get_lan_session') return window.mockLanSession || null;
+    if (command === 'connect_lan_session') {
+      const parsed = new URL(args.url);
+      const role = parsed.searchParams.get('role');
+      const key = parsed.searchParams.get('key');
+      if (parsed.protocol !== 'http:' || !['remote', 'stage'].includes(role) || !/^[0-9a-f]{32}$/i.test(key || '')) {
+        throw new Error('Usa un enlace válido de Proyecta en tu red local (Control o Escenario).');
+      }
+      const entryId = '11111111-1111-4111-8111-111111111111';
+      const entry2Id = '22222222-2222-4222-8222-222222222222';
+      window.mockRemoteState = {
+        hostLabel: parsed.host,
+        version: 1,
+        serviceName: 'Ensayo Domingo',
+        serviceDate: '2026-12-15',
+        blankMode: 'none',
+        alert: null,
+        live: { entryId, slideIndex: 0 },
+        preview: { entryId: entry2Id, slideIndex: 0 },
+        service: [
+          { id: entryId, kind: 'song', title: 'Grande es tu fidelidad', key: 'C', chords: 'C F G', notes: 'Repetir coro 2 veces', slides: [{ id: 'a1', label: 'Verso 1', body: 'Tu fidelidad es grande', chordsBody: '[C]Tu fideli[G]dad es grande' }, { id: 'a2', label: 'Estribillo', body: 'Nadie como tú', chordsBody: '[F]Nadie como [G]tú' }] },
+          { id: entry2Id, kind: 'song', title: 'Cuan grande es Dios', key: 'G', chords: 'G Em C D', notes: '', slides: [{ id: 'b1', label: 'Verso 1', body: 'El esplendor de un Rey', chordsBody: '[G]El esplen[Em]dor de un Rey' }] },
+        ],
+      };
+      window.mockLanSession = { connected: true, role, hostLabel: parsed.host, serviceName: 'Ensayo Domingo', serviceDate: '2026-12-15', entryCount: 2, hasLive: true };
+      return window.mockLanSession;
+    }
+    if (command === 'get_lan_remote_state') {
+      if (window.mockLanSession?.role !== 'remote') throw new Error('El enlace conectado es de solo lectura (Escenario); escanea el QR de Control para operar Proyecta');
+      return window.mockRemoteState;
+    }
+    if (command === 'get_lan_viewer_state') {
+      if (!window.mockLanSession?.connected) throw new Error('No hay ninguna sesión de proyección conectada');
+      const isStage = window.mockLanSession.role === 'stage';
+      const s = window.mockRemoteState;
+      return {
+        hostLabel: s.hostLabel,
+        role: window.mockLanSession.role,
+        version: s.version,
+        serviceName: s.serviceName,
+        serviceDate: s.serviceDate,
+        blankMode: s.blankMode,
+        theme: { backgroundColor: '#050609', textColor: '#ffffff', fontFamily: 'Segoe UI', fontSizePx: 64, alignment: 'center' },
+        alert: s.alert,
+        live: s.live,
+        outputs: [
+          { id: 'projector', label: 'Principal', description: 'Proyección del auditorio' },
+          { id: 'stage', label: 'Escenario', description: 'Retorno con acordes y siguiente diapositiva' },
+        ],
+        service: s.service.map(e => ({ ...e, notes: isStage ? e.notes : '' })),
+      };
+    }
+    if (command === 'send_lan_control') {
+      if (window.mockLanSession?.role !== 'remote') throw new Error('El enlace conectado es de solo lectura (Escenario); escanea el QR de Control para operar Proyecta');
+      window.remoteCommands ||= [];
+      window.remoteCommands.push(args.command);
+      const snap = structuredClone(window.mockRemoteState);
+      snap.version += 1;
+      const cmd = args.command;
+      if (cmd.type === 'step_live') {
+        const entry = snap.service.find(e => e.id === snap.live?.entryId);
+        if (entry) snap.live.slideIndex = Math.max(0, Math.min(entry.slides.length - 1, snap.live.slideIndex + cmd.delta));
+      } else if (cmd.type === 'set_blank') {
+        snap.blankMode = cmd.blank ? 'black' : 'none';
+      } else if (cmd.type === 'send_entry_live') {
+        snap.live = { entryId: cmd.entry_id, slideIndex: cmd.slide_index };
+      } else if (cmd.type === 'send_alert') {
+        snap.alert = { id: '99999999-9999-4999-8999-999999999999', text: cmd.text, destination: cmd.destination };
+      } else if (cmd.type === 'clear_alert') {
+        snap.alert = null;
+      }
+      window.mockRemoteState = snap;
+      return snap;
+    }
+    if (command === 'disconnect_lan_session') { window.mockLanSession = null; window.mockRemoteState = null; return null; }
+    if (command === 'download_from_lan_session') {
+      return window.rustInvoke('import_mobile_songs', { filename: 'wifi-session.cho', content: '{title: Canción de sesión}\n{key: G}\n[G]Desde sesión LAN' });
+    }
+    if (command === 'plugin:barcode-scanner|scan') {
+      if (window.mockScanPending) return new Promise((resolve, reject) => { window.cancelMockScan = () => reject(new Error('Scan cancelled')); });
+      if (window.mockScanCancel) throw new Error('Scan cancelled');
+      return { content: window.mockScannedQr || '', format: 'QR_CODE' };
+    }
+    if (command === 'plugin:barcode-scanner|cancel') { window.cancelMockScan?.(); window.cancelMockScan = null; return null; }
     if (command === 'plugin:dialog|save') return window.cancelExport ? null : window.testSavePath();
     if (command === 'plugin:fs|write_text_file') {
       if (window.failWrite) { window.failWrite = false; throw new Error('Fallo de escritura de prueba'); }
@@ -723,6 +807,98 @@ try {
   assert.equal((await invoke('get_mobile_library')).songs.find(song=>song.title==='Descarga local de prueba').notes,'Edición posterior al pull');
   await page.evaluate(()=>{window.cloudDelay=0;});
   await page.getByRole('button',{name:'Conectar',exact:true}).click();
+
+  // Cancel the real UI flow while the scanner plugin is still pending.
+  for (const method of ['button', 'back']) {
+    await page.evaluate(() => { window.mockScanPending = true; });
+    await page.getByRole('button', { name: 'Escanear QR', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Escáner QR de Proyecta' }).waitFor();
+    if (method === 'button') await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    else await page.evaluate(() => window.__PROYECTA_BACK__());
+    await page.getByRole('button', { name: 'Escanear QR', exact: true }).waitFor();
+    assert.equal(await page.locator('.qr-scanner-hud').count(), 0);
+    assert.equal(await page.evaluate(() => window.mockLanSession || null), null);
+    await page.evaluate(() => { window.mockScanPending = false; });
+  }
+
+  // Phase 1 & 2 LAN: QR scan (role=remote) launches Control en vivo, operates slides/blank/alerts, and Intent (role=stage) stays read-only.
+  const remoteKey = 'fedcba9876543210fedcba9876543210';
+  const remoteQr = `http://192.168.1.44:8080/?role=remote&key=${remoteKey}`;
+  await page.evaluate(qr => { window.mockScannedQr = qr; }, remoteQr);
+  await page.getByRole('button', { name: 'Escanear QR', exact: true }).click();
+  await page.locator('.remote-stage-screen').filter({ hasText: 'Tu fidelidad es grande' }).waitFor();
+  assert.equal((await page.content()).includes(remoteKey), false, 'LAN key leaked into DOM');
+  await page.locator('#shell-scroll').evaluate(el => { el.scrollTop = 100; });
+  const controlScrollBefore = await page.locator('#shell-scroll').evaluate(el => el.scrollTop);
+  assert(controlScrollBefore > 0, 'El control debe tener contenido desplazable');
+  await page.getByRole('button', { name: 'Siguiente →', exact: true }).click();
+  await page.locator('.remote-stage-screen').filter({ hasText: 'Nadie como tú' }).waitFor();
+  assert.equal(await page.locator('#shell-scroll').evaluate(el => el.scrollTop), controlScrollBefore, 'El cambio de diapositiva no debe desplazar la pantalla');
+  await page.getByRole('button', { name: 'Pantalla negra', exact: true }).click();
+  await page.locator('.remote-stage-screen').filter({ hasText: 'Pantalla negra activa' }).waitFor();
+  await page.getByRole('button', { name: 'Restaurar imagen', exact: true }).click();
+  await page.locator('.remote-stage-screen').filter({ hasText: 'Nadie como tú' }).waitFor();
+  await page.getByRole('button', { name: /Cuan grande es Dios/ }).click();
+  await page.locator('.remote-stage-screen').filter({ hasText: 'El esplendor de un Rey' }).waitFor();
+  for (const destination of ['projector', 'stage', 'both']) {
+    await page.locator('.remote-alert-details summary').click();
+    const alertText = 'A'.repeat(180);
+    await page.locator('#remote-alert-text').fill(alertText);
+    await page.locator('#remote-alert-dest').selectOption(destination);
+    await page.getByRole('button', { name: 'Enviar aviso', exact: true }).click();
+    await page.locator('.remote-active-alert').filter({ hasText: alertText }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.remoteCommands.at(-1)), { type: 'send_alert', text: alertText, destination });
+    await page.getByRole('button', { name: 'Quitar aviso', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.remote-active-alert').length === 0);
+  }
+  await page.getByRole('button', { name: 'Visor', exact: true }).click();
+  await page.getByRole('button', { name: 'Escenario', exact: true }).click();
+  assert.equal(await page.locator('.viewer-stage-notes').filter({ hasText: 'Repetir coro 2 veces' }).count(), 0, 'Las notas privadas no deben aparecer para Control');
+  await page.getByRole('button', { name: 'Conectar', exact: true }).click();
+  await page.locator('.lan-session-card').filter({ hasText: 'Control remoto' }).waitFor();
+
+  // Switch tab to Canciones and simulate Android camera Intent (role=stage) -> opens Visor read-only with Principal/Escenario selector.
+  await page.getByRole('button', { name: 'Canciones', exact: true }).click();
+  const stageKey = '0123456789abcdef0123456789abcdef';
+  await page.evaluate(url => window.__PROYECTA_RECEIVE_LAN_URL__(url), `http://192.168.1.44:8080/?role=stage&key=${stageKey}`);
+  await page.getByRole('button', { name: 'Principal', exact: true }).click();
+  await page.locator('.viewer-projector-body').filter({ hasText: 'Tu fidelidad es grande' }).waitFor();
+  assert.equal((await page.content()).includes(stageKey), false, 'Stage key leaked into DOM');
+  await page.getByRole('button', { name: 'Escenario', exact: true }).click();
+  await page.locator('.viewer-stage-current .viewer-stage-chords').waitFor();
+  assert.equal(await page.locator('.viewer-stage-current .stage-lyric').allTextContents().then(parts => parts.join('')), 'Tu fidelidad es grande');
+  await page.locator('.viewer-stage-notes').filter({ hasText: 'Repetir coro 2 veces' }).waitFor();
+  assert.equal(await page.locator('.viewer-stage-chords').count(), 2, 'Se muestran acordes en la diapositiva actual y siguiente');
+  assert.equal(await page.locator('.viewer-stage-next .stage-lyric').allTextContents().then(parts => parts.join('')), 'Nadie como tú');
+  await page.evaluate(() => { window.fullscreenTransitions=[]; window.ProyectaAndroidBridge={ setViewerFullscreen(value) { window.fullscreenTransitions.push(value); } }; });
+  const commandsBeforeClean = await page.evaluate(() => (window.remoteCommands || []).length);
+  await page.getByRole('button', { name: 'Pantalla limpia', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.fullscreenTransitions.at(-1)), true, 'Pantalla limpia solicita pantalla completa local');
+  assert.equal(await page.evaluate(() => (window.remoteCommands || []).length), commandsBeforeClean, 'Pantalla limpia no envía órdenes al PC');
+  assert.equal(await page.locator('.bottom-nav').count(), 0, 'Pantalla limpia debe ocultar navegación');
+  await page.getByRole('button', { name: 'Mostrar controles', exact: true }).click();
+  assert.equal(await page.locator('.bottom-nav').count(), 1, 'Debe restaurar la navegación');
+  assert.equal(await page.evaluate(() => window.fullscreenTransitions.at(-1)), false, 'Al salir se restauran las barras Android');
+  await page.getByRole('button', { name: 'Pantalla limpia', exact: true }).click();
+  await page.evaluate(() => window.__PROYECTA_BACK__());
+  assert.equal(await page.locator('.bottom-nav').count(), 1, 'Atrás debe restaurar la navegación');
+  assert.equal(await page.evaluate(() => window.fullscreenTransitions.at(-1)), false, 'Atrás restaura las barras Android');
+  await page.getByRole('button', { name: 'Control', exact: true }).click();
+  await page.getByText('Sesión en modo solo lectura', { exact: true }).waitFor();
+  await page.evaluate(async () => {
+    await window.__TAURI__.core.invoke('send_lan_control', { command: { type: 'step_live', delta: 1 } }).then(() => { throw new Error('Una sesión de escenario no debe ejecutar órdenes'); }, error => { if (!String(error).includes('solo lectura')) throw error; });
+  });
+  await page.getByRole('button', { name: 'Conectar', exact: true }).click();
+  await page.locator('.lan-session-card').filter({ hasText: 'Escenario / Proyección' }).waitFor();
+  const setlistsBeforeLanDownload = (await invoke('get_mobile_library')).setlists;
+  await page.getByRole('button', { name: 'Descargar del PC conectado', exact: true }).click();
+  await page.locator('#lan-state').filter({ hasText: '1 canción añadida' }).waitFor();
+  await page.getByRole('button', { name: 'Descargar del PC conectado', exact: true }).click();
+  await page.locator('#lan-state').filter({ hasText: '1 duplicada omitida' }).waitFor();
+  assert.deepEqual((await invoke('get_mobile_library')).setlists, setlistsBeforeLanDownload, 'La descarga no debe modificar repertorios');
+  await page.getByRole('button', { name: 'Desconectar PC', exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll('.lan-session-card').length === 0);
+
   for (const viewport of [{width:360,height:740},{width:740,height:360},{width:1200,height:917}]) {
     await page.setViewportSize(viewport);
     for (const dark of [false,true]) {

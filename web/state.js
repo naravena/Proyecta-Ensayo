@@ -4,6 +4,7 @@ const storedDark = localStorage.getItem('ensayo-dark');
 export const state = {
   library: { songs: [], setlists: [] },
   tab: 'library',
+  navigationEpoch: 0,
   query: '',
   reader: null,
   readerRequest: 0,
@@ -12,6 +13,10 @@ export const state = {
   busy: false,
   cloudStatus: {configured:false,url:'',workspaceId:'',writeEnabled:false,pending:0,conflicts:[],versions:{}},
   syncing: false,
+  qrScanning: false,
+  lanSession: null,
+  remote: { loading: false, pending: false, error: '', snapshot: null },
+  viewer: { loading: false, error: '', snapshot: null, output: 'projector', clean: false },
   editingCloudVersion: null,
   fontSize: Math.min(34, Math.max(16, Number(localStorage.getItem('ensayo-font')) || 22)),
   dark: storedDark === null ? Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches) : storedDark === 'true',

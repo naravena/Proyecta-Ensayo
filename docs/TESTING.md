@@ -33,6 +33,26 @@ bunx playwright install --with-deps chromium
 node tests/smoke.mjs
 ```
 
+## Regresión de Control y Visor (P1–P6)
+
+```sh
+bun install --frozen-lockfile
+bunx playwright install chromium
+bun run test:regression
+```
+
+La suite usa respuestas LAN sintéticas y Chromium; comprueba concurrencia, errores, respuestas tardías, barra de Control, lector, navegación y composición. Para el Visor de escenario incluye letra sin duplicados, acordes ChordPro y líneas alineadas `//`, siguiente diapositiva y siguiente canción, ajuste a pantalla estrecha, privacidad y cambio al modo limpio. El puente de pantalla completa Android se simula en estas pruebas: comprobar sus barras de sistema y Atrás en un dispositivo real sigue siendo necesario. `bun run test:smoke` ejecuta la suite anterior con Rust y SQLite reales, tras compilar el puente indicado arriba. Las peticiones simuladas no acreditan red Wi-Fi, cámara, ni Proyecta Windows.
+
+Ejecución física 2026-12-16: Samsung SM-S901B, Android 16, APK de prueba SHA-256 `1f40108d2f6bd14d6e715d13f37db749433ee6277b262f203aeac839ba7abb26`. Se verificó que el certificado de la APK nueva coincide con el de la instalación existente y se instaló con `adb install -r`, sin desinstalar. `android-startup-smoke.py`: tres arranques aprobados; logcat incluyó avisos de ashmem y Chromium sobre la firma de su semilla de variaciones. `android-lan-scanner-smoke.py`: cancelar por botón y Atrás aprobados. `android-e2e-smoke.py`: biblioteca, canción sintética, transposición C a C# y navegación de repertorios aprobados. Estos recorridos no prueban el fallo LAN ni sustituyen la revisión visual humana.
+
+La APK de pruebas comprobada en el Samsung antes de estas correcciones tenía SHA-256 `4c158486961b35c15bd3441f9ec6d1f1604457406840379b7be4a19420cde979`, versión 0.2.0 y fecha de instalación 2026-12-15. Ese binario se generó con HEAD `e6a8bb2`, el merge aún sin confirmar de `a7411f7` y cambios locales adicionales; **no corresponde exactamente a ningún commit**. Su certificado local de prueba es distinto del certificado histórico de CI registrado más abajo.
+
+LAN física 2026-12-16: con Proyecta Windows declarado por el usuario como entorno de prueba aislado y la APK `1f40108d2f6bd14d6e715d13f37db749433ee6277b262f203aeac839ba7abb26`, el recorrido `python -X utf8 scripts/android-lan-live-regression.py --serial R3CT30MMYNV` comprobó en la interfaz del teléfono cambio de salida, una observación breve sin aviso, y activación y restauración de pantalla negra. La primera ejecución obtuvo 9 PASS y la segunda, con apertura explícita del Visor, 10 PASS; ambas sin FAIL ni BLOCKED. No comprueba de forma independiente la proyección del PC, ni reproduce o explica la intermitencia; lectura real del QR, descarga y conexiones de escenario permanecen pendientes de aceptación específica. La APK de esta ejecución precede a la corrección posterior de conservación del scroll.
+
+Repetición LAN física sobre la APK final de esta revisión (`5dabe48e700191ad4b95623f0a2c3c0f0212e9ed4f9dd5ed6690187ab57beb26`): 10 PASS, 0 FAIL, 0 BLOCKED en `android-lan-live-regression.py`. Se comprobó el Visor, selección de ambas salidas y los controles de pantalla negra y restauración a través de la interfaz Android. La ventana de observación de sondeos fue breve; no hubo aviso, pero no se acredita la ausencia de intermitencia ni se determina su causa. No se verificó independientemente el estado de la proyección en el PC.
+
+Estado de los defectos P1–P6: se han reproducido mediante regresión local los solapamientos de polling, las respuestas antiguas, el aviso ante un único fallo, la barra fuera del scroll, los controles de transporte duplicados, el recorte del visor, las etiquetas partidas y la distribución de herramientas. Se añadió estado compacto en Conectar y una prueba de borrador durante actualización. La causa del error intermitente observado con un PC real **sigue sin demostrarse**; la aceptación de comunicación real queda bloqueada sin servidor LAN aislado. La revisión visual humana en móvil y tablet, texto ampliado y apaisado sigue pendiente; los valores geométricos no sustituyen esa revisión. Los casos Android y sus identificadores A1–A7 se mantienen más abajo.
+
 Reutiliza la instalación de Chromium y el binario del puente si siguen vigentes; recompila el puente si cambia Rust, sus dependencias o no corresponde a la revisión probada. El smoke ejecuta el dominio real, pero simula transporte remoto y selectores: no acredita TLS/token Turso, Wi-Fi ni Android real.
 
 Las siguientes suites se ejecutan en invocaciones separadas:

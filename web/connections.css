@@ -57,3 +57,8 @@ dialog[data-kind^='conflict'] h2 { min-width: 0; overflow-wrap: anywhere; }
   }
   .connections-supporting .connection-banner:first-child { margin-top: 0; }
 }
+
+.connection-overview { padding: var(--space-2) var(--space-3); background: var(--md-sys-color-surface-container-low); border-radius: var(--md-sys-shape-medium); }
+.connection-details > summary { cursor: pointer; min-height: var(--control-min); display: flex; align-items: center; color: var(--md-sys-color-primary); }
+.connect-chips { display: flex; flex-wrap: nowrap; overflow-x: auto; }
+.connect-chips button { white-space: nowrap; flex: none; }

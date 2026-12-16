@@ -9,14 +9,14 @@ export function cloudHint() {
 
 export function connectionStateMarkup() {
   const status = state.cloudStatus;
-  return `${state.syncing ? linearProgress(state.connection.operation || 'Sincronizando') : ''}
+  return `<div class="connection-overview"><strong>Copia local disponible</strong> · ${state.library.songs.length} canciones · <strong>${status.configured ? 'Configuración Turso guardada' : 'Turso sin configurar'}</strong></div><details class="connection-details" ${status.configured ? 'open' : ''}><summary>Estado y conflictos</summary>${state.syncing ? linearProgress(state.connection.operation || 'Sincronizando') : ''}
     <div class="connection-banner"><strong>Copia local disponible</strong><p>${state.library.songs.length} canciones para leer sin Internet. Los repertorios y sus tonos siguen solo en este dispositivo.</p></div>
-    <div class="connection-banner"><strong>${status.configured ? 'Configuración Turso guardada' : 'Turso sin configurar'}</strong><p>${status.configured ? `${status.writeEnabled ? 'Envío activado' : 'Solo consulta'}. Guardar una configuración no demuestra conectividad actual.` : 'Puedes seguir usando tu cancionero local.'}</p>${status.lastSync ? `<p>Última actualización registrada: ${esc(new Date(status.lastSync).toLocaleString('es-ES'))}</p>` : ''}</div>
+    <div class="connection-banner"><p>${status.configured ? `${status.writeEnabled ? 'Envío activado' : 'Solo consulta'}. Guardar una configuración no demuestra conectividad actual.` : 'Puedes seguir usando tu cancionero local.'}</p>${status.lastSync ? `<p>Última actualización registrada: ${esc(new Date(status.lastSync).toLocaleString('es-ES'))}</p>` : ''}</div>
     ${state.syncing ? `<p class="connection-banner" role="status">${esc(state.connection.operation)}…</p>` : ''}
     ${state.connection.error ? `<p class="connection-error" role="alert">${esc(state.connection.error)} Los datos locales se conservan. Puedes corregir la configuración o reintentar.</p>` : ''}
     ${state.connection.notice ? `<p class="connection-banner" role="status">${esc(state.connection.notice)}</p>` : ''}
     <div class="connection-banner"><strong>${status.pending} ${status.pending === 1 ? 'cambio pendiente' : 'cambios pendientes'} · ${status.conflicts.length} ${status.conflicts.length === 1 ? 'conflicto' : 'conflictos'}</strong><p>Los pendientes pertenecen a la cola persistente de este dispositivo. Actualizar no envía cambios. Los conflictos requieren elegir una versión.</p>
-    ${status.conflicts.map(item => `<div class="conflict-summary"><strong>${esc(item.title)}</strong><p>${item.remoteDeleted ? 'La versión compartida está eliminada. Tu copia local se conserva hasta que decidas.' : 'La versión compartida y tus cambios locales son diferentes.'}</p><button type="button" class="button" data-review-conflict="${esc(item.id)}">Revisar conflicto</button></div>`).join('')}</div>`;
+    ${status.conflicts.map(item => `<div class="conflict-summary"><strong>${esc(item.title)}</strong><p>${item.remoteDeleted ? 'La versión compartida está eliminada. Tu copia local se conserva hasta que decidas.' : 'La versión compartida y tus cambios locales son diferentes.'}</p><button type="button" class="button" data-review-conflict="${esc(item.id)}">Revisar conflicto</button></div>`).join('')}</div></details>`;
 }
 
 export function connectionMarkup() {
@@ -27,6 +27,7 @@ export function connectionMarkup() {
 
   return `<section class="connections">
     <h1>Conecta tu cancionero</h1>
+    <div id="connection-state">${connectionStateMarkup()}</div>
     <div class="filter-chips connect-chips" aria-label="Filtrar métodos de conexión">
       <button type="button" data-connect-filter="all" aria-pressed="${filter === 'all'}">Todo</button>
       <button type="button" data-connect-filter="cloud" aria-pressed="${filter === 'cloud'}">Nube Turso</button>
@@ -47,17 +48,18 @@ export function connectionMarkup() {
           <details class="tech-details"><summary>Detalles de seguridad y permisos</summary><p class="helper">Desmarca el envío para usar un token de solo lectura. El token se guarda únicamente en el almacenamiento privado de la app; no se exporta ni se devuelve al consultar estado. Desconectar elimina el token, no tus canciones.</p></details>
         </section>` : ''}
         ${showWifi ? `<section class="panel"><h2>Descargar por Wi-Fi</h2>
+          <div class="page-actions">${button('scan-qr','Escanear QR','qr','primary')}</div>
           <label for="lan-url">Enlace de Escenario</label><input id="lan-url" class="field" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Pega aquí el enlace privado del PC" />
           <button type="button" class="button primary" data-action="download" data-connection>Descargar canciones</button>
+          <button type="button" class="button" data-action="connect-lan" data-connection>Conectar al PC</button>
           <div id="lan-state">${lanStateMarkup()}</div>
           <details class="tech-details"><summary>Pasos y requisitos de red local</summary>
-            <ol><li>Abre Proyecta en el PC y activa LAN.</li><li>Conecta ambos dispositivos a la misma Wi-Fi o punto de acceso.</li><li>Pega el enlace de Escenario (no el de control remoto).</li></ol>
+            <ol><li>Abre Proyecta en el PC y activa LAN.</li><li>Conecta ambos dispositivos a la misma Wi-Fi o punto de acceso.</li><li>Escanea el QR de Control o Escenario, o pega el enlace.</li></ol>
             <p class="helper">Solo HTTP a una IP privada/local, sin redirecciones ni proxies. Máximo 16 MB. Wi-Fi añade canciones nuevas y omite duplicados; no envía cambios al PC.</p>
           </details>
         </section>` : ''}
       </div>
       <aside class="connections-supporting">
-        <div id="connection-state">${connectionStateMarkup()}</div>
         ${showFile ? `<section class="panel"><h2>Usar un archivo</h2><div class="page-actions">${button('import','Importar archivo','down','tonal')}${button('export','Exportar canciones','up')}</div><p class="helper">JSON o ChordPro de entrada; salida JSON con notas, sin repertorios.</p></section>` : ''}
       </aside>
     </div>
@@ -65,7 +67,21 @@ export function connectionMarkup() {
 }
 
 export function lanStateMarkup() {
-  return `${state.connection.lanError ? `<p class="connection-error" role="alert">${esc(state.connection.lanError)}</p>` : ''}${state.connection.lanNotice ? `<p class="connection-banner" role="status">${esc(state.connection.lanNotice)}</p>` : ''}`;
+  const session = state.lanSession;
+  const sessionBanner = session?.connected
+    ? `<div class="connection-banner lan-session-card">
+        <strong>${session.role === 'remote' ? 'Sesión LAN · Control remoto' : 'Sesión LAN · Escenario / Proyección'}</strong>
+        <p>Equipo: ${esc(session.hostLabel)}${session.serviceName ? ` · Servicio: ${esc(session.serviceName)}` : ''}${session.entryCount ? ` (${session.entryCount} elementos)` : ''}</p>
+        <p class="helper">${session.role === 'remote' ? 'Sesión de control remoto validada. Puedes operar Proyecta Windows desde Control o mirar las salidas en Visor.' : 'Sesión de solo lectura validada. Puedes ver Principal/Escenario en Visor o descargar el cancionero.'}</p>
+        <div class="page-actions">
+          ${session.role === 'remote' ? '<button type="button" class="button primary" data-tab="live">Abrir Control</button>' : ''}
+          <button type="button" class="button ${session.role === 'stage' ? 'primary' : ''}" data-tab="viewer">Abrir Visor</button>
+          ${session.role === 'stage' ? '<button type="button" class="button" data-action="download-lan-session" data-connection>Descargar del PC conectado</button>' : ''}
+          <button type="button" class="button" data-action="disconnect-lan" data-connection>Desconectar PC</button>
+        </div>
+      </div>`
+    : '';
+  return `${sessionBanner}${state.connection.lanError ? `<p class="connection-error" role="alert">${esc(state.connection.lanError)}</p>` : ''}${state.connection.lanNotice ? `<p class="connection-banner" role="status">${esc(state.connection.lanNotice)}</p>` : ''}`;
 }
 
 export function conflictMarkup(item, choice = null) {

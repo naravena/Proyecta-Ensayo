@@ -3,10 +3,10 @@ import { invoke, hasTauri } from './commands.js';
 import { loading, message, button } from './components.js';
 import { shell } from './shell.js';
 import { notify, showActivity, applyTheme, showDialog, closeDialog, confirmDelete } from './feedback.js';
-import { installNativeBehavior, setKeepScreenOn, haptic } from './native.js';
+import { installNativeBehavior, installIncomingLanLink, setKeepScreenOn, setViewerFullscreen, haptic } from './native.js';
 import { installMotion } from './motion.js';
 import { navigate, openReader, goBack, installNavigation, scrollContainer, resetScroll } from './navigation.js';
-import { syncCloud as synchronize, connectCloud, disconnectCloud, downloadSongs, reviewConflict, chooseConflict, resolveConflict, updateConnectionUI } from './connections.js';
+import { syncCloud as synchronize, connectCloud, disconnectCloud, downloadSongs, connectLanLink, scanAndConnectQr, cancelQrAndRestore, downloadFromActiveSession, disconnectLanSession, refreshRemoteState, sendRemoteCommand, refreshViewerState, reviewConflict, chooseConflict, resolveConflict, updateConnectionUI } from './connections.js';
 import { screenMarkup } from './screens.js';
 import { setlistEditorMarkup, addToSetlistMarkup, newOccurrence, moveOccurrence } from './setlists.js';
 import { readerMarkup } from './reader.js';
@@ -103,8 +103,6 @@ const actions = {
   back() { goBack(render); },
   'transpose-down'() { haptic('selection'); transposeTo(state.reader.semitones - 1); },
   'transpose-up'() { haptic('selection'); transposeTo(state.reader.semitones + 1); },
-  'quick-transpose-down'() { haptic('selection'); transposeTo(state.reader.semitones - 1); },
-  'quick-transpose-up'() { haptic('selection'); transposeTo(state.reader.semitones + 1); },
   'reset-key'() { haptic('selection'); transposeTo(0); },
   chords() { state.showChords = !state.showChords; renderReader(); },
   'font-down'() { state.fontSize = Math.max(16,state.fontSize-2); localStorage.setItem('ensayo-font',state.fontSize); applyTheme(); renderReader(); },
@@ -131,15 +129,47 @@ const actions = {
   async 'save-key'() { const setlist = structuredClone(state.library.setlists.find(item=>item.id===state.reader.setlistId)); const entry=setlist?.entries.find(item=>item.id===state.reader.entryId); if (!entry) return; entry.semitones=state.reader.semitones; if (await mutate('save_mobile_setlist',{setlist})) { haptic('confirm'); renderReader(); notify('Tono guardado solo en este repertorio.'); } },
   'previous-song': () => moveSong(-1), 'next-song': () => moveSong(1),
   download: () => downloadSongs(render),
+  'scan-qr': () => scanAndConnectQr(render),
+  'cancel-qr': () => cancelQrAndRestore(render),
+  'connect-lan': () => connectLanLink(document.querySelector('#lan-url')?.value, render),
+  'download-lan-session': () => downloadFromActiveSession(render),
+  'disconnect-lan': () => disconnectLanSession(render),
+  'remote-prev': () => sendRemoteCommand({ type: 'step_live', delta: -1 }, render),
+  'remote-next': () => sendRemoteCommand({ type: 'step_live', delta: 1 }, render),
+  'remote-go-live': () => sendRemoteCommand({ type: 'go_live' }, render),
+  'remote-toggle-blank': () => sendRemoteCommand({ type: 'set_blank', blank: state.remote.snapshot?.blankMode !== 'black' }, render),
+  'remote-clear-alert': () => sendRemoteCommand({ type: 'clear_alert' }, render),
+  'remote-refresh': () => refreshRemoteState({ quiet: false }, render),
+  'viewer-refresh': () => refreshViewerState({ quiet: false }, render),
+  'viewer-clean'() { state.viewer.clean = !state.viewer.clean; render(); },
 };
 function moveSong(delta) { const setlist=state.library.setlists.find(item=>item.id===state.reader.setlistId); const index=setlist?.entries.findIndex(entry=>entry.id===state.reader.entryId); const entry=setlist?.entries[index+delta]; if (entry) { haptic('selection'); state.reader={id:entry.songId,semitones:entry.semitones,setlistId:setlist.id,entryId:entry.id}; render(); resetScroll(); } }
 document.addEventListener('click', async event => {
-  const target=event.target.closest('button'); if (!target || target.disabled || state.busy || state.pendingAction || state.submitting || state.filePending) return;
+  const target=event.target.closest('button');
+  if (target?.dataset.action === 'cancel-qr' && state.qrScanning) { await cancelQrAndRestore(render); return; }
+  if (!target || target.disabled || state.busy || state.pendingAction || state.submitting || state.filePending) return;
   state.pendingAction = target.dataset.action || target.dataset.resolveId || 'navigation';
   try {
     if (target.dataset.reviewConflict) { if (!state.syncing) reviewConflict(target.dataset.reviewConflict); return; }
     if (target.dataset.action && actions[target.dataset.action]) { target.disabled=true; try { await actions[target.dataset.action](); } finally { target.disabled=false; } }
-    else if (target.dataset.tab) navigate(target.dataset.tab, render);
+    else if (target.dataset.tab) {
+      navigate(target.dataset.tab, render);
+      if (target.dataset.tab === 'live' && state.lanSession?.role === 'remote' && !state.remote.snapshot) {
+        refreshRemoteState({ quiet: false }, render);
+      } else if (target.dataset.tab === 'viewer' && state.lanSession?.connected && !state.viewer.snapshot) {
+        refreshViewerState({ quiet: false }, render);
+      }
+    }
+    else if (target.dataset.viewerOutput) {
+      state.viewer.output = target.dataset.viewerOutput;
+      render();
+    }
+    else if (target.dataset.remoteEntry) {
+      await sendRemoteCommand({ type: 'send_entry_live', entry_id: target.dataset.remoteEntry, slide_index: 0 }, render);
+    }
+    else if (target.dataset.remoteSlide !== undefined && target.dataset.entryId) {
+      await sendRemoteCommand({ type: 'send_entry_live', entry_id: target.dataset.entryId, slide_index: Number(target.dataset.remoteSlide) }, render);
+    }
     else if (target.dataset.connectFilter) { state.connectFilter = target.dataset.connectFilter; render(); }
     else if (target.dataset.openSetlistId && target.dataset.openEntryId) {
       const setlist = state.library.setlists.find(item => item.id === target.dataset.openSetlistId);
@@ -183,6 +213,17 @@ document.addEventListener('input',event=>{ if(event.target.id==='search') { stat
 document.addEventListener('change',event=>{ if (event.target.id === 'import-file') importSelectedFile(event.target.files[0], { mutate, render, savedMessage }); if(event.target.id==='add-to-set' && event.target.value) { captureSetlist(); state.editingSetlist.entries.push(newOccurrence(event.target.value)); drawSetlistEditor(); } });
 document.addEventListener('submit',async event=>{
   const formId = event.target.getAttribute('id');
+  if (formId === 'remote-alert-form') {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    const text = String(data.get('text') || '').trim();
+    const destination = String(data.get('destination') || 'projector');
+    if (text) {
+      event.target.elements.text.value = '';
+      await sendRemoteCommand({ type: 'send_alert', text, destination }, render);
+    }
+    return;
+  }
   if (!['song-form','setlist-form','cloud-form','add-to-setlist-form'].includes(formId)) return;
   event.preventDefault(); if(state.busy || state.submitting) return;
   const submit=event.target.querySelector('[type=submit]'); if (!submit) return;
@@ -247,10 +288,18 @@ document.addEventListener('dialog-closed', () => {
 });
 function render() {
   applyTheme();
+  setViewerFullscreen(Boolean(!state.reader && state.tab === 'viewer' && state.viewer?.clean && state.lanSession?.connected));
   state.readerRequest++;
-  setKeepScreenOn(Boolean(state.reader));
+  setKeepScreenOn(Boolean(
+    state.reader
+    || (state.tab === 'live' && state.lanSession?.role === 'remote')
+    || (state.tab === 'viewer' && state.lanSession?.connected)
+  ));
   if (state.reader) { renderReader(); return; }
+  const scrollTop = scrollContainer()?.scrollTop || 0;
   root.innerHTML = screenMarkup();
+  const scroll = scrollContainer();
+  if (scroll) scroll.scrollTop = scrollTop;
   updateConnectionUI();
 }
 async function renderReader() {
@@ -301,17 +350,25 @@ export function start() {
     root.innerHTML = message('Proyecta Ensayo', 'Abre la aplicación Android para acceder a tu cancionero local.');
     return;
   }
-  Promise.all([invoke('get_mobile_library'), invoke('get_cloud_status')])
-    .then(([data, status]) => {
+  const ready = Promise.all([invoke('get_mobile_library'), invoke('get_cloud_status'), invoke('get_lan_session').catch(() => null)])
+    .then(([data, status, lanSession]) => {
       state.library = data;
       state.cloudStatus = status;
+      state.lanSession = lanSession;
       render();
       if (state.cloudStatus.configured) setTimeout(() => syncCloud(false, true), 0);
     })
     .catch(error => {
       root.innerHTML = message('No se pudo abrir el cancionero', String(error) + '. Cierra y vuelve a abrir la aplicación; conserva sus datos para recuperarlos.', button('retry-startup', 'Reintentar', 'reset', 'primary'));
     });
+  installIncomingLanLink(url => ready.then(() => connectLanLink(url, render, { fromIncoming: true })));
   setInterval(() => {
     if (!document.hidden && !modal.open && !state.reader && state.cloudStatus.configured) syncCloud(false, true);
   }, 30000);
+  setInterval(() => {
+    if (!document.hidden && !modal.open && !state.reader && !state.qrScanning) {
+      if (state.tab === 'live' && state.lanSession?.role === 'remote') refreshRemoteState({ quiet: true }, render);
+      else if (state.tab === 'viewer' && state.lanSession?.connected) refreshViewerState({ quiet: true }, render);
+    }
+  }, 650);
 }
