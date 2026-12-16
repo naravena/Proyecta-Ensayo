@@ -103,8 +103,6 @@ const actions = {
   back() { goBack(render); },
   'transpose-down'() { haptic('selection'); transposeTo(state.reader.semitones - 1); },
   'transpose-up'() { haptic('selection'); transposeTo(state.reader.semitones + 1); },
-  'quick-transpose-down'() { haptic('selection'); transposeTo(state.reader.semitones - 1); },
-  'quick-transpose-up'() { haptic('selection'); transposeTo(state.reader.semitones + 1); },
   'reset-key'() { haptic('selection'); transposeTo(0); },
   chords() { state.showChords = !state.showChords; renderReader(); },
   'font-down'() { state.fontSize = Math.max(16,state.fontSize-2); localStorage.setItem('ensayo-font',state.fontSize); applyTheme(); renderReader(); },
@@ -297,7 +295,10 @@ function render() {
     || (state.tab === 'viewer' && state.lanSession?.connected)
   ));
   if (state.reader) { renderReader(); return; }
+  const scrollTop = scrollContainer()?.scrollTop || 0;
   root.innerHTML = screenMarkup();
+  const scroll = scrollContainer();
+  if (scroll) scroll.scrollTop = scrollTop;
   updateConnectionUI();
 }
 async function renderReader() {

@@ -34,6 +34,7 @@ export function notePopstateSkip() {
 
 export function navigate(tab, render) {
   if (!destinations.some(item => item.id === tab)) return;
+  state.navigationEpoch++;
   const leavingReader = Boolean(state.reader);
   const changingTab = state.tab !== tab;
   state.reader = null;
@@ -51,6 +52,7 @@ export function navigate(tab, render) {
 }
 
 export function openReader(id, context, render) {
+  state.navigationEpoch++;
   history.replaceState(snapshot(), '');
   state.reader = { id, semitones: 0, ...context };
   history.pushState(snapshot(), '');
@@ -103,6 +105,7 @@ export function installNavigation(render) {
   window.__PROYECTA_BACK__ = () => goBack(render);
 
   window.addEventListener('popstate', event => {
+    state.navigationEpoch++;
     if (ignorePopstate > 0) {
       ignorePopstate--;
       return;

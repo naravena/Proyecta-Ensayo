@@ -65,7 +65,9 @@ export function remoteMarkup() {
       </div>
     </div>
 
-    ${state.remote.error ? `<p class="connection-error" role="alert">${esc(state.remote.error)}</p>` : ''}
+    <p class="lan-live-status" data-lan-status role="status">${state.remote.connectionState === 'reconnecting' ? (state.remote.failures >= 2 ? 'Conexión interrumpida · contenido posiblemente desactualizado' : 'Reconectando · contenido posiblemente desactualizado') : 'Conectado'}</p>
+
+    ${state.remote.error && state.remote.connectionState !== 'reconnecting' ? `<p class="connection-error" role="alert">${esc(state.remote.error)}</p>` : ''}
 
     <div class="remote-layout">
       <div class="remote-primary">

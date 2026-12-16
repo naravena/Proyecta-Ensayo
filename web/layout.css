@@ -184,3 +184,9 @@ main#content {
 
 .shell-clean { padding: 0; }
 .shell-clean main#content { max-width: none; padding: 0; }
+@media (max-width: 599px) {
+  .bottom-nav { gap: 0; padding-left: calc(var(--safe-left) + 0.25rem); padding-right: calc(var(--safe-right) + 0.25rem); overflow-x: auto; }
+  .bottom-nav button { flex: 1 0 max-content; padding-left: 0.25rem; padding-right: 0.25rem; }
+  .bottom-nav button span { white-space: nowrap; overflow-wrap: normal; }
+}
+.shell-clean main#content { flex: 1; min-height: 0; width: 100%; overflow: auto; overscroll-behavior: contain; }

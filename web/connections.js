@@ -26,7 +26,12 @@ function safeError(error, lan = false) {
 
 export function updateConnectionUI() {
   const status = document.querySelector('#connection-state');
-  if (status) status.innerHTML = connectionStateMarkup();
+  if (status) {
+    const open = status.querySelector('.connection-details')?.open;
+    status.innerHTML = connectionStateMarkup();
+    const details = status.querySelector('.connection-details');
+    if (details && open !== undefined) details.open = open;
+  }
   const lan = document.querySelector('#lan-state');
   if (lan) lan.innerHTML = lanStateMarkup();
   document.querySelectorAll('[data-connection],[data-review-conflict]').forEach(control => {
@@ -267,55 +272,85 @@ function remoteSignature(snap) {
   return `${snap.version}:${snap.blankMode}:${snap.live?.entryId || ''}:${snap.live?.slideIndex ?? -1}:${snap.preview?.entryId || ''}:${snap.preview?.slideIndex ?? -1}:${snap.alert?.id || ''}:${snap.service.length}`;
 }
 
-export async function refreshRemoteState({ quiet = false } = {}, render) {
-  if (!state.lanSession?.connected || state.lanSession.role !== 'remote') return;
-  if (state.remote.pending || state.remote.loading) return;
+const polls = { remote: null, viewer: null };
+let remoteRevision = 0;
+
+async function refreshLanView(kind, { quiet = false } = {}, render) {
+  const session = state.lanSession;
+  const view = state[kind];
+  const tab = kind === 'remote' ? 'live' : 'viewer';
+  if (!session?.connected || (kind === 'remote' && session.role !== 'remote')) return;
+  if ((polls[kind]?.session === session && polls[kind]?.view === view && polls[kind]?.navigationEpoch === state.navigationEpoch) || (kind === 'remote' && view.pending)) return;
+  const request = { session, view, navigationEpoch: state.navigationEpoch };
+  polls[kind] = request;
+  const revision = remoteRevision;
+  const navigationEpoch = state.navigationEpoch;
+  const current = () => state.navigationEpoch === navigationEpoch && state.lanSession === session && state[kind] === view && state.tab === tab && !state.reader && (kind !== 'remote' || revision === remoteRevision);
   if (!quiet) {
-    state.remote.loading = true;
-    state.remote.error = '';
-    if (state.tab === 'live') render();
+    view.loading = true;
+    if (state.tab === tab) render();
   }
   try {
-    const prevSig = remoteSignature(state.remote.snapshot);
-    const prevErr = state.remote.error;
-    const snap = await invoke('get_lan_remote_state');
-    state.remote.snapshot = snap;
-    state.remote.error = '';
-    const changed = prevSig !== remoteSignature(snap) || Boolean(prevErr);
-    if (state.tab === 'live' && (!quiet || (changed && !document.activeElement?.closest('#remote-alert-form')))) {
+    const previous = kind === 'remote' ? remoteSignature(view.snapshot) : viewerSignature(view.snapshot);
+    const snap = await invoke(kind === 'remote' ? 'get_lan_remote_state' : 'get_lan_viewer_state');
+    if (!current()) return;
+    const changed = previous !== (kind === 'remote' ? remoteSignature(snap) : viewerSignature(snap));
+    view.snapshot = snap;
+    view.error = '';
+    view.failures = 0;
+    view.connectionState = 'connected';
+    const status = document.querySelector('[data-lan-status]');
+    if (status) status.textContent = 'Conectado';
+    if (!quiet || changed) view.renderPending = true;
+    if (view.renderPending && !document.activeElement?.closest('#remote-alert-form')) {
+      view.renderPending = false;
       render();
     }
   } catch (error) {
-    const message = safeError(error, true);
-    const hadError = state.remote.error === message;
-    state.remote.error = message;
-    if (!quiet) notify(message);
-    if (state.tab === 'live' && (!quiet || (!hadError && !document.activeElement?.closest('#remote-alert-form')))) {
-      render();
+    if (!current()) return;
+    view.failures = (view.failures || 0) + 1;
+    view.connectionState = 'reconnecting';
+    const status = document.querySelector('[data-lan-status]');
+    if (status) status.textContent = 'Reconectando · contenido posiblemente desactualizado';
+    if (!quiet || view.failures >= 2 || !view.snapshot) {
+      const message = safeError(error, true);
+      view.error = message;
+      if (status) status.textContent = 'Conexión interrumpida · contenido posiblemente desactualizado';
+      if (!quiet) { notify(message); render(); }
     }
   } finally {
-    if (!quiet) state.remote.loading = false;
+    if (polls[kind] === request) polls[kind] = null;
+    view.loading = false;
   }
 }
 
+export function refreshRemoteState(options = {}, render) {
+  return refreshLanView('remote', options, render);
+}
+
 export async function sendRemoteCommand(command, render) {
-  if (!state.lanSession?.connected || state.lanSession.role !== 'remote') return;
-  if (state.remote.pending) return;
-  state.remote.pending = true;
-  state.remote.error = '';
+  const session = state.lanSession;
+  const remote = state.remote;
+  if (!session?.connected || session.role !== 'remote' || remote.pending) return;
+  remote.pending = true;
+  remoteRevision++;
+  remote.error = '';
   const feedback = ['step_live', 'select_preview'].includes(command.type) ? 'selection' : 'confirm';
+  const current = () => state.lanSession === session && state.remote === remote;
   try {
     const snap = await invoke('send_lan_control', { command });
-    state.remote.snapshot = snap;
+    if (!current()) return;
+    remote.snapshot = snap;
     haptic(feedback);
-    if (state.tab === 'live') render();
+    if (state.tab === 'live' && !state.reader) render();
   } catch (error) {
-    state.remote.error = safeError(error, true);
+    if (!current()) return;
+    remote.error = safeError(error, true);
     haptic('error');
-    notify(state.remote.error);
-    if (state.tab === 'live') render();
+    notify(remote.error);
+    if (state.tab === 'live' && !state.reader) render();
   } finally {
-    state.remote.pending = false;
+    remote.pending = false;
   }
 }
 
@@ -324,35 +359,8 @@ function viewerSignature(snap) {
   return `${snap.version}:${snap.blankMode}:${snap.live?.entryId || ''}:${snap.live?.slideIndex ?? -1}:${snap.alert?.id || ''}:${snap.service.length}:${snap.theme?.backgroundColor || ''}:${snap.theme?.textColor || ''}`;
 }
 
-export async function refreshViewerState({ quiet = false } = {}, render) {
-  if (!state.lanSession?.connected) return;
-  if (state.viewer.loading) return;
-  if (!quiet) {
-    state.viewer.loading = true;
-    state.viewer.error = '';
-    if (state.tab === 'viewer') render();
-  }
-  try {
-    const prevSig = viewerSignature(state.viewer.snapshot);
-    const prevErr = state.viewer.error;
-    const snap = await invoke('get_lan_viewer_state');
-    state.viewer.snapshot = snap;
-    state.viewer.error = '';
-    const changed = prevSig !== viewerSignature(snap) || Boolean(prevErr);
-    if (state.tab === 'viewer' && (!quiet || changed)) {
-      render();
-    }
-  } catch (error) {
-    const message = safeError(error, true);
-    const hadError = state.viewer.error === message;
-    state.viewer.error = message;
-    if (!quiet) notify(message);
-    if (state.tab === 'viewer' && (!quiet || !hadError)) {
-      render();
-    }
-  } finally {
-    if (!quiet) state.viewer.loading = false;
-  }
+export function refreshViewerState(options = {}, render) {
+  return refreshLanView('viewer', options, render);
 }
 
 export function reviewConflict(id) {

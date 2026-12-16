@@ -4,6 +4,7 @@ const storedDark = localStorage.getItem('ensayo-dark');
 export const state = {
   library: { songs: [], setlists: [] },
   tab: 'library',
+  navigationEpoch: 0,
   query: '',
   reader: null,
   readerRequest: 0,

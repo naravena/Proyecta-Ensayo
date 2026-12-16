@@ -5,7 +5,9 @@
   "scripts": {
     "tauri": "tauri",
     "android:init": "tauri android init --ci",
-    "android:apk": "tauri android build --apk --target aarch64"
+    "android:apk": "tauri android build --apk --target aarch64",
+    "test:smoke": "node tests/smoke.mjs",
+    "test:regression": "node tests/lan-coordination.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.0",

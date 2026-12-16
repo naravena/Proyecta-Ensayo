@@ -513,3 +513,5 @@ html.qr-scanning #app {
     animation: none !important;
   }
 }
+
+.lan-live-status { min-height: 1.5em; margin: 0 0 var(--space-2); color: var(--color-on-surface-variant); font-size: var(--type-label); }

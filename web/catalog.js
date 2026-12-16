@@ -70,11 +70,11 @@ export function libraryMarkup(hint) {
       <div class="catalog-list-pane">
         <h1>Tus canciones</h1>
         <label class="search">${icon('search')}<input id="search" type="search" value="${esc(state.query)}" placeholder="Buscar título, artista o letra" aria-label="Buscar canciones" autocomplete="off" /></label>
-        <div class="filter-chips" aria-label="Filtrar canciones">
+        <div class="catalog-toolbar"><div class="filter-chips" aria-label="Filtrar canciones">
           <button type="button" data-action="all-songs" aria-pressed="${!state.inSetlistsOnly}">Todas</button>
           <button type="button" data-action="setlist-songs" aria-pressed="${state.inSetlistsOnly}">En repertorios</button>
         </div>
-        <div class="page-actions catalog-actions">${button('import','Importar','down','tonal')}${button('export','Exportar canciones','up')}</div>
+        <div class="catalog-actions"><button type="button" class="icon-button" data-action="import" aria-label="Importar">${icon('down')}</button><button type="button" class="icon-button" data-action="export" aria-label="Exportar canciones">${icon('up')}</button></div></div>
         <p class="helper">${esc(hint)}</p>
         <div id="song-list">${songList()}</div>
       </div>

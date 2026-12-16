@@ -828,8 +828,12 @@ try {
   await page.getByRole('button', { name: 'Escanear QR', exact: true }).click();
   await page.locator('.remote-stage-screen').filter({ hasText: 'Tu fidelidad es grande' }).waitFor();
   assert.equal((await page.content()).includes(remoteKey), false, 'LAN key leaked into DOM');
+  await page.locator('#shell-scroll').evaluate(el => { el.scrollTop = 100; });
+  const controlScrollBefore = await page.locator('#shell-scroll').evaluate(el => el.scrollTop);
+  assert(controlScrollBefore > 0, 'El control debe tener contenido desplazable');
   await page.getByRole('button', { name: 'Siguiente →', exact: true }).click();
   await page.locator('.remote-stage-screen').filter({ hasText: 'Nadie como tú' }).waitFor();
+  assert.equal(await page.locator('#shell-scroll').evaluate(el => el.scrollTop), controlScrollBefore, 'El cambio de diapositiva no debe desplazar la pantalla');
   await page.getByRole('button', { name: 'Pantalla negra', exact: true }).click();
   await page.locator('.remote-stage-screen').filter({ hasText: 'Pantalla negra activa' }).waitFor();
   await page.getByRole('button', { name: 'Restaurar imagen', exact: true }).click();

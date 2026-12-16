@@ -120,6 +120,7 @@ export function viewerMarkup() {
         <span class="viewer-readonly-pill">Solo lectura · ${esc(outputMeta.label)}</span>
         <button type="button" class="button tonal" data-action="viewer-clean">Mostrar controles</button>
       </div>
+      <p class="lan-live-status" data-lan-status role="status">${state.viewer.connectionState === 'reconnecting' ? (state.viewer.failures >= 2 ? 'Conexión interrumpida · contenido posiblemente desactualizado' : 'Reconectando · contenido posiblemente desactualizado') : 'Conectado'}</p>
       <div class="viewer-clean-content">${outputCanvas}</div>
     </section>`;
   }
@@ -136,7 +137,9 @@ export function viewerMarkup() {
       </div>
     </div>
 
-    ${state.viewer.error ? `<p class="connection-error" role="alert">${esc(state.viewer.error)}</p>` : ''}
+    <p class="lan-live-status" data-lan-status role="status">${state.viewer.connectionState === 'reconnecting' ? (state.viewer.failures >= 2 ? 'Conexión interrumpida · contenido posiblemente desactualizado' : 'Reconectando · contenido posiblemente desactualizado') : 'Conectado'}</p>
+
+    ${state.viewer.error && state.viewer.connectionState !== 'reconnecting' ? `<p class="connection-error" role="alert">${esc(state.viewer.error)}</p>` : ''}
 
     <div class="viewer-layout">
       <div class="viewer-primary">
