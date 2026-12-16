@@ -1,4 +1,6 @@
 // Presentation only. Songs and business rules remain in Rust.
+const storedDark = localStorage.getItem('ensayo-dark');
+
 export const state = {
   library: { songs: [], setlists: [] },
   tab: 'library',
@@ -6,6 +8,7 @@ export const state = {
   reader: null,
   readerRequest: 0,
   readerReturn: null,
+  drawer: null,
   busy: false,
   cloudStatus: {configured:false,url:'',workspaceId:'',writeEnabled:false,pending:0,conflicts:[],versions:{}},
   syncing: false,
@@ -15,7 +18,7 @@ export const state = {
   viewer: { loading: false, error: '', snapshot: null, output: 'projector', clean: false },
   editingCloudVersion: null,
   fontSize: Math.min(34, Math.max(16, Number(localStorage.getItem('ensayo-font')) || 22)),
-  dark: localStorage.getItem('ensayo-dark') === 'true',
+  dark: storedDark === null ? Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches) : storedDark === 'true',
   showChords: true,
   editingSetlist: null,
   addToSetlist: null,
@@ -24,6 +27,9 @@ export const state = {
   submitting: null,
   inSetlistsOnly: false,
   selectedSongId: null,
+  previewSongId: null,
+  previewSetlistId: null,
+  connectFilter: 'all',
   editingSongId: null,
   exportSongId: null,
   filePending: false,

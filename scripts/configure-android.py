@@ -174,6 +174,14 @@ class MainActivity : TauriActivity() {
   }
 }
 ''')
+# ML Kit discovers Firebase component registrars from manifest metadata via reflection.
+# Retain their public constructors in optimized APKs, including barcode dependencies.
+proguard = android / 'app/proguard-rules.pro'
+rules = proguard.read_text(encoding='utf-8') if proguard.exists() else ''
+keep_registrars = '-keep public class * implements com.google.firebase.components.ComponentRegistrar { public <init>(); }'
+if keep_registrars not in rules:
+    proguard.write_text(rules.rstrip() + '\n' + keep_registrars + '\n', encoding='utf-8')
+
 # A compact vector app icon; no generated binaries need to be committed.
 res = android / 'app/src/main/res'
 (res / 'drawable/proyecta_icon.xml').write_text('''<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">

@@ -26,7 +26,7 @@ let bridge=startBridge();
 function invoke(command,args={}) {return new Promise((resolve,reject)=>{pending.push({resolve,reject,command});bridge.stdin.write(JSON.stringify({command,args})+'\n');});}
 const server=createServer(async(request,response)=>{
   const name=request.url==='/'?'index.html':request.url.slice(1);
-  if(!['index.html','app.js','controller.js','state.js','commands.js','native.js','format.js','components.js','shell.js','feedback.js','navigation.js','screens.js','styles.css','tokens.css','components.css','screens.css','layout.css','catalog.css','catalog.js','song-form.js','song-files.js','reader.js','charts.js','reader.css','setlists.js','setlists.css','remote.js','remote.css','viewer.js','viewer.css','connection-view.js','connections.js','connections.css'].includes(name)){response.writeHead(404).end();return;}
+  if(!['index.html','app.js','controller.js','state.js','commands.js','native.js','motion.js','format.js','components.js','shell.js','feedback.js','navigation.js','screens.js','styles.css','tokens.css','components.css','screens.css','layout.css','catalog.css','catalog.js','song-form.js','song-files.js','reader.js','charts.js','reader.css','setlists.js','setlists.css','remote.js','remote.css','viewer.js','viewer.css','connection-view.js','connections.js','connections.css'].includes(name)){response.writeHead(404).end();return;}
   response.setHeader('content-type',name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html');
   try { response.end(await readFile(resolve(repo,'web',name))); }
   catch { response.writeHead(404).end(); }
@@ -134,10 +134,11 @@ try {
       return window.rustInvoke('import_mobile_songs', { filename: 'wifi-session.cho', content: '{title: Canción de sesión}\n{key: G}\n[G]Desde sesión LAN' });
     }
     if (command === 'plugin:barcode-scanner|scan') {
+      if (window.mockScanPending) return new Promise((resolve, reject) => { window.cancelMockScan = () => reject(new Error('Scan cancelled')); });
       if (window.mockScanCancel) throw new Error('Scan cancelled');
       return { content: window.mockScannedQr || '', format: 'QR_CODE' };
     }
-    if (command === 'plugin:barcode-scanner|cancel') return null;
+    if (command === 'plugin:barcode-scanner|cancel') { window.cancelMockScan?.(); window.cancelMockScan = null; return null; }
     if (command === 'plugin:dialog|save') return window.cancelExport ? null : window.testSavePath();
     if (command === 'plugin:fs|write_text_file') {
       if (window.failWrite) { window.failWrite = false; throw new Error('Fallo de escritura de prueba'); }
@@ -410,6 +411,7 @@ try {
 
   const upload = async (name,content) => page.locator('#import-file').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(content)});
   await page.getByRole('button',{name:'Importar',exact:true}).click();
+  assert.match(await page.locator('#import-file').getAttribute('accept'), /application\/octet-stream/, 'Android may classify ChordPro files as generic binary');
   await upload('duplicados.json',JSON.stringify(exported));
   await page.locator('#toast').filter({hasText:/0 canciones añadidas/}).waitFor();
   assert.deepEqual(await invoke('get_mobile_library'),beforeExport);
@@ -595,6 +597,7 @@ try {
   await page.getByRole('button',{name:'Subir un semitono'}).click();
   await page.waitForFunction(()=>document.querySelector('.transpose strong')?.textContent==='C#');
   await page.getByRole('button',{name:'Guardar tono en este repertorio'}).click();
+  await page.locator('.reader-saved').filter({hasText:'Guardado en esta aparición: +1 st desde el original.'}).waitFor();
   await page.getByRole('button',{name:'Subir un semitono'}).click();
   await page.waitForFunction(()=>document.querySelector('.transpose strong')?.textContent==='D');
   const beforeAdding=await invoke('get_mobile_library');
@@ -805,6 +808,19 @@ try {
   await page.evaluate(()=>{window.cloudDelay=0;});
   await page.getByRole('button',{name:'Conectar',exact:true}).click();
 
+  // Cancel the real UI flow while the scanner plugin is still pending.
+  for (const method of ['button', 'back']) {
+    await page.evaluate(() => { window.mockScanPending = true; });
+    await page.getByRole('button', { name: 'Escanear QR', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Escáner QR de Proyecta' }).waitFor();
+    if (method === 'button') await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    else await page.evaluate(() => window.__PROYECTA_BACK__());
+    await page.getByRole('button', { name: 'Escanear QR', exact: true }).waitFor();
+    assert.equal(await page.locator('.qr-scanner-hud').count(), 0);
+    assert.equal(await page.evaluate(() => window.mockLanSession || null), null);
+    await page.evaluate(() => { window.mockScanPending = false; });
+  }
+
   // Phase 1 & 2 LAN: QR scan (role=remote) launches Control en vivo, operates slides/blank/alerts, and Intent (role=stage) stays read-only.
   const remoteKey = 'fedcba9876543210fedcba9876543210';
   const remoteQr = `http://192.168.1.44:8080/?role=remote&key=${remoteKey}`;
@@ -820,12 +836,20 @@ try {
   await page.locator('.remote-stage-screen').filter({ hasText: 'Nadie como tú' }).waitFor();
   await page.getByRole('button', { name: /Cuan grande es Dios/ }).click();
   await page.locator('.remote-stage-screen').filter({ hasText: 'El esplendor de un Rey' }).waitFor();
-  await page.locator('.remote-alert-details summary').click();
-  await page.locator('#remote-alert-text').fill('Prueba de aviso');
-  await page.getByRole('button', { name: 'Enviar aviso', exact: true }).click();
-  await page.locator('.remote-active-alert').filter({ hasText: 'Prueba de aviso' }).waitFor();
-  await page.getByRole('button', { name: 'Quitar aviso', exact: true }).click();
-  await page.waitForFunction(() => document.querySelectorAll('.remote-active-alert').length === 0);
+  for (const destination of ['projector', 'stage', 'both']) {
+    await page.locator('.remote-alert-details summary').click();
+    const alertText = 'A'.repeat(180);
+    await page.locator('#remote-alert-text').fill(alertText);
+    await page.locator('#remote-alert-dest').selectOption(destination);
+    await page.getByRole('button', { name: 'Enviar aviso', exact: true }).click();
+    await page.locator('.remote-active-alert').filter({ hasText: alertText }).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.remoteCommands.at(-1)), { type: 'send_alert', text: alertText, destination });
+    await page.getByRole('button', { name: 'Quitar aviso', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.remote-active-alert').length === 0);
+  }
+  await page.getByRole('button', { name: 'Visor', exact: true }).click();
+  await page.getByRole('button', { name: 'Escenario', exact: true }).click();
+  assert.equal(await page.locator('.viewer-stage-notes').filter({ hasText: 'Repetir coro 2 veces' }).count(), 0, 'Las notas privadas no deben aparecer para Control');
   await page.getByRole('button', { name: 'Conectar', exact: true }).click();
   await page.locator('.lan-session-card').filter({ hasText: 'Control remoto' }).waitFor();
 
@@ -833,6 +857,7 @@ try {
   await page.getByRole('button', { name: 'Canciones', exact: true }).click();
   const stageKey = '0123456789abcdef0123456789abcdef';
   await page.evaluate(url => window.__PROYECTA_RECEIVE_LAN_URL__(url), `http://192.168.1.44:8080/?role=stage&key=${stageKey}`);
+  await page.getByRole('button', { name: 'Principal', exact: true }).click();
   await page.locator('.viewer-projector-body').filter({ hasText: 'Tu fidelidad es grande' }).waitFor();
   assert.equal((await page.content()).includes(stageKey), false, 'Stage key leaked into DOM');
   await page.getByRole('button', { name: 'Escenario', exact: true }).click();
@@ -840,13 +865,25 @@ try {
   await page.locator('.viewer-stage-notes').filter({ hasText: 'Repetir coro 2 veces' }).waitFor();
   await page.locator('.viewer-stage-chords').waitFor();
   await page.getByRole('button', { name: 'Pantalla limpia', exact: true }).click();
+  assert.equal(await page.locator('.bottom-nav').count(), 0, 'Pantalla limpia debe ocultar navegación');
   await page.getByRole('button', { name: 'Mostrar controles', exact: true }).click();
+  assert.equal(await page.locator('.bottom-nav').count(), 1, 'Debe restaurar la navegación');
+  await page.getByRole('button', { name: 'Pantalla limpia', exact: true }).click();
+  await page.evaluate(() => window.__PROYECTA_BACK__());
+  assert.equal(await page.locator('.bottom-nav').count(), 1, 'Atrás debe restaurar la navegación');
   await page.getByRole('button', { name: 'Control', exact: true }).click();
   await page.getByText('Sesión en modo solo lectura', { exact: true }).waitFor();
+  await page.evaluate(async () => {
+    await window.__TAURI__.core.invoke('send_lan_control', { command: { type: 'step_live', delta: 1 } }).then(() => { throw new Error('Una sesión de escenario no debe ejecutar órdenes'); }, error => { if (!String(error).includes('solo lectura')) throw error; });
+  });
   await page.getByRole('button', { name: 'Conectar', exact: true }).click();
   await page.locator('.lan-session-card').filter({ hasText: 'Escenario / Proyección' }).waitFor();
+  const setlistsBeforeLanDownload = (await invoke('get_mobile_library')).setlists;
   await page.getByRole('button', { name: 'Descargar del PC conectado', exact: true }).click();
   await page.locator('#lan-state').filter({ hasText: '1 canción añadida' }).waitFor();
+  await page.getByRole('button', { name: 'Descargar del PC conectado', exact: true }).click();
+  await page.locator('#lan-state').filter({ hasText: '1 duplicada omitida' }).waitFor();
+  assert.deepEqual((await invoke('get_mobile_library')).setlists, setlistsBeforeLanDownload, 'La descarga no debe modificar repertorios');
   await page.getByRole('button', { name: 'Desconectar PC', exact: true }).click();
   await page.waitForFunction(() => document.querySelectorAll('.lan-session-card').length === 0);
 

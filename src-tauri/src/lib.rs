@@ -459,6 +459,9 @@ pub fn run() {
             let store = SongbookStore::open(&directory.join("songbook.sqlite3")).map_err(std::io::Error::other)?;
             app.manage(MobileStore(Mutex::new(store),AtomicBool::new(false)));
             app.manage(LanSessionStore::default());
+            let window = app.config().app.windows.iter().find(|window| window.label == "main")
+                .ok_or_else(|| std::io::Error::other("Falta la configuración de la ventana principal"))?;
+            tauri::WebviewWindowBuilder::from_config(app, window)?.build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![get_mobile_library, save_mobile_song, delete_mobile_song,
@@ -473,6 +476,40 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn songbook_download_enforces_streaming_size_limit() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+
+        for size in [MAX_IMPORT_BYTES, MAX_IMPORT_BYTES + 1] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0; 4096];
+                stream.read(&mut request).unwrap();
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nConnection: close\r\n\r\n").unwrap();
+                let chunk = [b'a'; 8192];
+                let mut remaining = size;
+                while remaining > 0 {
+                    let len = remaining.min(chunk.len());
+                    if stream.write_all(&chunk[..len]).is_err() { break; }
+                    remaining -= len;
+                }
+            });
+            let result = tauri::async_runtime::block_on(fetch_songbook(
+                format!("http://{addr}/api/songbook").parse().unwrap(),
+            ));
+            server.join().unwrap();
+            if size == MAX_IMPORT_BYTES {
+                assert_eq!(result.unwrap().len(), MAX_IMPORT_BYTES);
+            } else {
+                assert_eq!(result.unwrap_err(), "El cancionero supera el límite de 16 MB");
+            }
+        }
+    }
+
     #[test]
     fn lan_download_only_accepts_local_stage_links() {
         let key = "0123456789abcdef0123456789abcdef";

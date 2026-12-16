@@ -472,6 +472,83 @@ pub fn viewer_snapshot_from(link: &ParsedLanLink, snapshot: AppSnapshot) -> LanV
 mod tests {
     use super::*;
 
+    // A real loopback HTTP listener exercises reqwest and the production LAN protocol.
+    fn serve_once(status: &str, body: Vec<u8>) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let status = status.to_owned();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0; 4096];
+            loop {
+                let n = stream.read(&mut buf).unwrap();
+                assert!(n > 0);
+                request.extend_from_slice(&buf[..n]);
+                if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let headers = String::from_utf8_lossy(&request[..end]);
+                    let len = headers.lines().find_map(|line| {
+                        let (name, value) = line.split_once(':')?;
+                        name.eq_ignore_ascii_case("content-length").then(|| value.trim().parse::<usize>().unwrap())
+                    }).unwrap_or(0);
+                    if request.len() >= end + 4 + len { break; }
+                }
+            }
+            write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+            stream.write_all(&body).unwrap();
+            String::from_utf8(request).unwrap()
+        });
+        (format!("http://{address}/?role=remote&key=0123456789abcdef0123456789abcdef"), handle)
+    }
+
+    #[test]
+    fn real_http_state_and_action_use_expected_contract() {
+        let body = serde_json::to_vec(&AppSnapshot::default()).unwrap();
+        let (url, server) = serve_once("200 OK", body.clone());
+        let link = parse_lan_link(&url).unwrap();
+        tauri::async_runtime::block_on(fetch_lan_snapshot(&link)).unwrap();
+        let request = server.join().unwrap();
+        assert!(request.starts_with("GET /api/state?role=remote&key=0123456789abcdef0123456789abcdef HTTP/1.1\r\n"));
+
+        let (url, server) = serve_once("200 OK", body);
+        let link = parse_lan_link(&url).unwrap();
+        tauri::async_runtime::block_on(execute_remote_command(&link, RemoteControlCommand::StepLive { delta: 1 })).unwrap();
+        let request = server.join().unwrap();
+        assert!(request.starts_with("POST /api/action?role=remote&key=0123456789abcdef0123456789abcdef HTTP/1.1\r\n"));
+        let payload = request.split_once("\r\n\r\n").unwrap().1;
+        assert_eq!(serde_json::from_str::<serde_json::Value>(payload).unwrap(), serde_json::json!({"type":"step_live","delta":1}));
+    }
+
+    #[test]
+    fn stage_and_invalid_control_commands_never_reach_network() {
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = "0123456789abcdef0123456789abcdef";
+        let stage = parse_lan_link(&format!("http://{addr}/?role=stage&key={key}")).unwrap();
+        let remote = parse_lan_link(&format!("http://{addr}/?role=remote&key={key}")).unwrap();
+        let error = tauri::async_runtime::block_on(execute_remote_command(&stage, RemoteControlCommand::GoLive)).unwrap_err();
+        assert!(error.contains("solo lectura"));
+        let error = tauri::async_runtime::block_on(execute_remote_command(&remote, RemoteControlCommand::StepLive { delta: 2 })).unwrap_err();
+        assert!(error.contains("-1 o 1"));
+        let error = tauri::async_runtime::block_on(execute_remote_command(&remote, RemoteControlCommand::SendAlert { text: "a".repeat(181), destination: AlertDestination::Projector })).unwrap_err();
+        assert!(error.contains("180"));
+        assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+    }
+
+    #[test]
+    fn expired_remote_link_is_rejected_by_real_http() {
+        let (url, server) = serve_once("403 Forbidden", Vec::new());
+        let link = parse_lan_link(&url).unwrap();
+        let error = tauri::async_runtime::block_on(execute_remote_command(&link, RemoteControlCommand::GoLive)).unwrap_err();
+        assert!(error.contains("caducado"));
+        assert!(server.join().unwrap().starts_with("POST /api/action?"));
+    }
+
     #[test]
     fn parses_remote_and_stage_local_links_and_blocks_unsafe_origins() {
         let key = "0123456789abcdef0123456789abcdef";

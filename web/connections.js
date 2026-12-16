@@ -88,7 +88,7 @@ export async function syncCloud(push, quiet, render) {
     }
   } catch (error) {
     state.connection.error = safeError(error);
-    if (!quiet) notify(state.connection.error);
+    if (!quiet) notify(state.connection.error, { actionLabel: 'Reintentar', onAction: () => syncCloud(push, false, render) });
   } finally { finish(started, render); }
 }
 

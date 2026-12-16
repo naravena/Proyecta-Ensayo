@@ -1,15 +1,16 @@
 import { state } from './state.js';
 import { invoke, hasTauri } from './commands.js';
-import { loading, message } from './components.js';
+import { loading, message, button } from './components.js';
 import { shell } from './shell.js';
 import { notify, showActivity, applyTheme, showDialog, closeDialog, confirmDelete } from './feedback.js';
-import { installNativeBehavior, installIncomingLanLink, setKeepScreenOn } from './native.js';
-import { navigate, openReader, goBack, installNavigation } from './navigation.js';
+import { installNativeBehavior, installIncomingLanLink, setKeepScreenOn, haptic } from './native.js';
+import { installMotion } from './motion.js';
+import { navigate, openReader, goBack, installNavigation, scrollContainer, resetScroll } from './navigation.js';
 import { syncCloud as synchronize, connectCloud, disconnectCloud, downloadSongs, connectLanLink, scanAndConnectQr, cancelQrAndRestore, downloadFromActiveSession, disconnectLanSession, refreshRemoteState, sendRemoteCommand, refreshViewerState, reviewConflict, chooseConflict, resolveConflict, updateConnectionUI } from './connections.js';
 import { screenMarkup } from './screens.js';
 import { setlistEditorMarkup, addToSetlistMarkup, newOccurrence, moveOccurrence } from './setlists.js';
 import { readerMarkup } from './reader.js';
-import { songById, songList, songActionsMarkup } from './catalog.js';
+import { songById, songList, matchingSongs, songActionsMarkup } from './catalog.js';
 import { songEditorMarkup, songDraft, validateSongForm } from './song-form.js';
 import { importPanel, exportPanel, saveExport, importSelectedFile } from './song-files.js';
 const root = document.querySelector('#app');
@@ -20,6 +21,7 @@ async function refreshCloudStatus() { state.cloudStatus = await invoke('get_clou
 function syncCloud(push=false, quiet=false) { return synchronize(push, quiet, render); }
 
 function setlistEditor(setlist = null) {
+  if (setlist?.id) state.previewSetlistId = setlist.id;
   state.editingSetlist = setlist ? structuredClone(setlist) : { id: crypto.randomUUID(), name: '', date: '', entries: [] };
   drawSetlistEditor();
 }
@@ -73,6 +75,10 @@ async function addToSetlist(context) {
   state.addToSetlist = { songId: context.id, semitones: context.semitones, readingKey: view.key, preferredSetlistId: context.setlistId };
   showDialog(addToSetlistMarkup(), 'add-to-setlist');
 }
+function previewSongId() {
+  const list = matchingSongs();
+  return (state.previewSongId && list.some(song => song.id === state.previewSongId)) ? state.previewSongId : list[0]?.id;
+}
 const actions = {
   theme() { state.dark = !state.dark; localStorage.setItem('ensayo-dark', state.dark); render(); },
   async 'cloud-sync'() { await syncCloud(true); },
@@ -82,6 +88,10 @@ const actions = {
   'choose-remote': () => chooseConflict(false),
   'confirm-conflict': () => resolveConflict(render),
   'new-song': () => songEditor(), 'edit-song': () => editSong(state.reader?.id),
+  'edit-preview-song': () => editSong(previewSongId()),
+  'add-preview-to-setlist': () => addToSetlist({ id: previewSongId(), semitones: 0 }),
+  'clear-filters'() { state.query = ''; state.inSetlistsOnly = false; render(); },
+  'retry-startup': () => start(),
   'edit-selected-song': () => editSong(state.selectedSongId),
   'export-selected-song': () => exportPanel(state.selectedSongId),
   'delete-selected-song': () => deleteSong(state.selectedSongId),
@@ -91,9 +101,11 @@ const actions = {
   'setlist-songs'() { state.inSetlistsOnly = true; render(); },
   close: closeDialog,
   back() { goBack(render); },
-  'transpose-down'() { transposeTo(state.reader.semitones - 1); },
-  'transpose-up'() { transposeTo(state.reader.semitones + 1); },
-  'reset-key'() { transposeTo(0); },
+  'transpose-down'() { haptic('selection'); transposeTo(state.reader.semitones - 1); },
+  'transpose-up'() { haptic('selection'); transposeTo(state.reader.semitones + 1); },
+  'quick-transpose-down'() { haptic('selection'); transposeTo(state.reader.semitones - 1); },
+  'quick-transpose-up'() { haptic('selection'); transposeTo(state.reader.semitones + 1); },
+  'reset-key'() { haptic('selection'); transposeTo(0); },
   chords() { state.showChords = !state.showChords; renderReader(); },
   'font-down'() { state.fontSize = Math.max(16,state.fontSize-2); localStorage.setItem('ensayo-font',state.fontSize); applyTheme(); renderReader(); },
   'font-up'() { state.fontSize = Math.min(34,state.fontSize+2); localStorage.setItem('ensayo-font',state.fontSize); applyTheme(); renderReader(); },
@@ -103,6 +115,7 @@ const actions = {
   async 'confirm-delete-song'() {
     const id = state.selectedSongId;
     if (await mutate('delete_mobile_song', { id })) {
+      haptic('confirm');
       closeDialog();
       if (state.reader?.id === id) state.reader = null;
       render();
@@ -115,7 +128,7 @@ const actions = {
   'add-selected-to-setlist': () => addToSetlist({id:state.selectedSongId,semitones:0}),
   'delete-setlist'() { captureSetlist(); confirmDelete('Eliminar repertorio','Se elimina solo este repertorio y sus apariciones. Las canciones seguirán en tu cancionero.','confirm-delete-setlist','edit-setlist-again'); },
   async 'confirm-delete-setlist'() { if (await mutate('delete_mobile_setlist',{id:state.editingSetlist.id})) { closeDialog(); render(); notify('Repertorio eliminado.'); } },
-  async 'save-key'() { const setlist = structuredClone(state.library.setlists.find(item=>item.id===state.reader.setlistId)); const entry=setlist?.entries.find(item=>item.id===state.reader.entryId); if (!entry) return; entry.semitones=state.reader.semitones; if (await mutate('save_mobile_setlist',{setlist})) { renderReader(); notify('Tono guardado solo en este repertorio.'); } },
+  async 'save-key'() { const setlist = structuredClone(state.library.setlists.find(item=>item.id===state.reader.setlistId)); const entry=setlist?.entries.find(item=>item.id===state.reader.entryId); if (!entry) return; entry.semitones=state.reader.semitones; if (await mutate('save_mobile_setlist',{setlist})) { haptic('confirm'); renderReader(); notify('Tono guardado solo en este repertorio.'); } },
   'previous-song': () => moveSong(-1), 'next-song': () => moveSong(1),
   download: () => downloadSongs(render),
   'scan-qr': () => scanAndConnectQr(render),
@@ -132,9 +145,11 @@ const actions = {
   'viewer-refresh': () => refreshViewerState({ quiet: false }, render),
   'viewer-clean'() { state.viewer.clean = !state.viewer.clean; render(); },
 };
-function moveSong(delta) { const setlist=state.library.setlists.find(item=>item.id===state.reader.setlistId); const index=setlist?.entries.findIndex(entry=>entry.id===state.reader.entryId); const entry=setlist?.entries[index+delta]; if (entry) { state.reader={id:entry.songId,semitones:entry.semitones,setlistId:setlist.id,entryId:entry.id}; window.scrollTo(0,0); render(); } }
+function moveSong(delta) { const setlist=state.library.setlists.find(item=>item.id===state.reader.setlistId); const index=setlist?.entries.findIndex(entry=>entry.id===state.reader.entryId); const entry=setlist?.entries[index+delta]; if (entry) { haptic('selection'); state.reader={id:entry.songId,semitones:entry.semitones,setlistId:setlist.id,entryId:entry.id}; render(); resetScroll(); } }
 document.addEventListener('click', async event => {
-  const target=event.target.closest('button'); if (!target || target.disabled || state.busy || state.pendingAction || state.submitting || state.filePending) return;
+  const target=event.target.closest('button');
+  if (target?.dataset.action === 'cancel-qr' && state.qrScanning) { await cancelQrAndRestore(render); return; }
+  if (!target || target.disabled || state.busy || state.pendingAction || state.submitting || state.filePending) return;
   state.pendingAction = target.dataset.action || target.dataset.resolveId || 'navigation';
   try {
     if (target.dataset.reviewConflict) { if (!state.syncing) reviewConflict(target.dataset.reviewConflict); return; }
@@ -157,16 +172,27 @@ document.addEventListener('click', async event => {
     else if (target.dataset.remoteSlide !== undefined && target.dataset.entryId) {
       await sendRemoteCommand({ type: 'send_entry_live', entry_id: target.dataset.entryId, slide_index: Number(target.dataset.remoteSlide) }, render);
     }
+    else if (target.dataset.connectFilter) { state.connectFilter = target.dataset.connectFilter; render(); }
+    else if (target.dataset.openSetlistId && target.dataset.openEntryId) {
+      const setlist = state.library.setlists.find(item => item.id === target.dataset.openSetlistId);
+      const entry = setlist?.entries.find(item => item.id === target.dataset.openEntryId);
+      if (entry && songById(entry.songId)) {
+        state.previewSetlistId = setlist.id;
+        openSong(entry.songId, { setlistId: setlist.id, entryId: entry.id, semitones: entry.semitones });
+      }
+    }
     else if (target.dataset.songMenu) {
       state.selectedSongId = target.dataset.songMenu;
+      state.previewSongId = target.dataset.songMenu;
       showDialog(songActionsMarkup(state.selectedSongId), 'song-actions');
     }
     else if (target.dataset.readerEntry) {
       const setlist = state.library.setlists.find(item => item.id === state.reader?.setlistId);
       const entry = setlist?.entries.find(item => item.id === target.dataset.readerEntry);
       if (entry && songById(entry.songId)) {
+        haptic('selection');
         state.reader = {id:entry.songId, semitones:entry.semitones, setlistId:setlist.id, entryId:entry.id};
-        window.scrollTo(0,0); render();
+        render(); resetScroll();
       }
     }
     else if (target.dataset.song) openSong(target.dataset.song);
@@ -246,10 +272,13 @@ function transposeTo(semitones) {
   renderReader();
 }
 function readPosition() {
-  return { y: window.scrollY, charts: [...document.querySelectorAll('.reader .chart')].map(chart => chart.scrollLeft) };
+  const scroller = scrollContainer();
+  return { y: scroller ? scroller.scrollTop : window.scrollY, charts: [...document.querySelectorAll('.reader .chart')].map(chart => chart.scrollLeft) };
 }
 function restorePosition(position) {
-  window.scrollTo(0, position.y);
+  const scroller = scrollContainer();
+  if (scroller) scroller.scrollTop = position.y;
+  else window.scrollTo(0, position.y);
   document.querySelectorAll('.reader .chart').forEach((chart, index) => { chart.scrollLeft = position.charts[index] || 0; });
 }
 document.addEventListener('dialog-closed', () => {
@@ -294,12 +323,26 @@ function songEditor(song = null) {
   showDialog(songEditorMarkup(song), 'song');
 }
 function drawSetlistEditor() { showDialog(setlistEditorMarkup(), 'setlist'); }
-function openSong(id, context = {}) { openReader(id, context, render); }
+function openSong(id, context = {}) { state.previewSongId = id; openReader(id, context, render); }
 
 export function start() {
   root.innerHTML = loading('Abriendo tu cancionero…');
   installNativeBehavior();
   installNavigation(render);
+  installMotion({
+    modal,
+    onSheetDismiss: () => closeDialog(),
+    onPullRefresh: () => {
+      haptic('selection');
+      if (state.cloudStatus.configured) {
+        syncCloud(false);
+        return;
+      }
+      invoke('get_mobile_library')
+        .then(data => { state.library = data; render(); notify('Cancionero local actualizado.'); })
+        .catch(error => notify(String(error), { actionLabel: 'Reintentar', onAction: () => actions['cloud-pull']() }));
+    },
+  });
   applyTheme();
   if (!hasTauri) {
     root.innerHTML = message('Proyecta Ensayo', 'Abre la aplicación Android para acceder a tu cancionero local.');
@@ -314,7 +357,7 @@ export function start() {
       if (state.cloudStatus.configured) setTimeout(() => syncCloud(false, true), 0);
     })
     .catch(error => {
-      root.innerHTML = message('No se pudo abrir el cancionero', String(error) + '. Cierra y vuelve a abrir la aplicación; conserva sus datos para recuperarlos.');
+      root.innerHTML = message('No se pudo abrir el cancionero', String(error) + '. Cierra y vuelve a abrir la aplicación; conserva sus datos para recuperarlos.', button('retry-startup', 'Reintentar', 'reset', 'primary'));
     });
   installIncomingLanLink(url => ready.then(() => connectLanLink(url, render, { fromIncoming: true })));
   setInterval(() => {
