@@ -3,7 +3,7 @@ import { invoke, hasTauri } from './commands.js';
 import { loading, message, button } from './components.js';
 import { shell } from './shell.js';
 import { notify, showActivity, applyTheme, showDialog, closeDialog, confirmDelete } from './feedback.js';
-import { installNativeBehavior, installIncomingLanLink, setKeepScreenOn, haptic } from './native.js';
+import { installNativeBehavior, installIncomingLanLink, setKeepScreenOn, setViewerFullscreen, haptic } from './native.js';
 import { installMotion } from './motion.js';
 import { navigate, openReader, goBack, installNavigation, scrollContainer, resetScroll } from './navigation.js';
 import { syncCloud as synchronize, connectCloud, disconnectCloud, downloadSongs, connectLanLink, scanAndConnectQr, cancelQrAndRestore, downloadFromActiveSession, disconnectLanSession, refreshRemoteState, sendRemoteCommand, refreshViewerState, reviewConflict, chooseConflict, resolveConflict, updateConnectionUI } from './connections.js';
@@ -288,6 +288,7 @@ document.addEventListener('dialog-closed', () => {
 });
 function render() {
   applyTheme();
+  setViewerFullscreen(Boolean(!state.reader && state.tab === 'viewer' && state.viewer?.clean && state.lanSession?.connected));
   state.readerRequest++;
   setKeepScreenOn(Boolean(
     state.reader

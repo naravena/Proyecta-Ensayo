@@ -101,6 +101,7 @@ import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
@@ -108,6 +109,16 @@ class MainActivity : TauriActivity() {
   @Volatile private var pendingLanUrl: String? = null
 
   private inner class AndroidBridge {
+    @JavascriptInterface
+    fun setViewerFullscreen(enabled: Boolean) {
+      runOnUiThread {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (enabled) controller.hide(WindowInsetsCompat.Type.systemBars())
+        else controller.show(WindowInsetsCompat.Type.systemBars())
+      }
+    }
+
     @JavascriptInterface
     fun consumePendingLanUrl(): String? {
       val current = pendingLanUrl

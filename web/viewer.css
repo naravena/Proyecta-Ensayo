@@ -159,3 +159,32 @@
 }
 .viewer-clean-content .viewer-projector-body,
 .viewer-clean-content .viewer-stage-current { font-size: clamp(1.75rem, 6vw, 3.25rem); line-height: 1.25; }
+
+/* Stage lyrics wrap at word boundaries while chords remain above their syllables. */
+.viewer-stage-canvas { gap: var(--space-3); padding: var(--space-3); }
+.viewer-stage-current, .viewer-stage-box { min-width: 0; padding: var(--space-3); }
+.viewer-stage-chords { padding: 0; background: transparent; min-width: 0; }
+.stage-chart-line { display: flex; flex-wrap: wrap; align-items: flex-end; min-width: 0; }
+.stage-word { display: inline-flex; flex-direction: column; min-width: 0; max-width: 100%; vertical-align: bottom; }
+.stage-chord, .stage-chord-spacer { display: block; min-height: 1.15em; line-height: 1.15; font-size: .75em; font-weight: var(--weight-strong); color: var(--color-primary); }
+.stage-lyric { display: block; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.viewer-stage-lyrics { white-space: pre-wrap; overflow-wrap: anywhere; }
+.viewer-stage-next .viewer-stage-chords, .viewer-stage-next .viewer-stage-lyrics { font-size: clamp(1rem, 3.2vw, 1.3rem); line-height: 1.3; }
+.viewer-connection-status { display: inline-flex; align-items: center; gap: .35rem; min-height: 1.5rem; margin: 0 0 var(--space-2); }
+.viewer-connection-status::before { content: ''; width: .55rem; height: .55rem; flex: none; border-radius: 50%; background: var(--color-primary); }
+.viewer-connection-status[data-state='connected'] { font-size: 0; }
+.viewer-connection-status[data-state='reconnecting']::before { background: var(--color-error); }
+.viewer-supporting details > summary { cursor: pointer; min-height: var(--control-min); display: flex; align-items: center; font-weight: var(--weight-medium); }
+.viewer-clean-screen { gap: var(--space-2); padding: calc(var(--safe-top) + var(--space-2)) calc(var(--safe-right) + var(--space-2)) calc(var(--safe-bottom) + var(--space-2)) calc(var(--safe-left) + var(--space-2)); }
+.viewer-clean-content .viewer-stage-current { font-size: clamp(1.75rem, 6vw, 3.25rem); }
+@media (min-width: 600px) {
+  .viewer-clean-content .viewer-stage-canvas { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-content: start; }
+  .viewer-clean-content .viewer-alert-banner { grid-column: 1 / -1; }
+}
+
+.viewer-general-chords { margin: 0 0 var(--space-2); color: var(--color-primary); font-size: .8em; font-weight: var(--weight-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.viewer-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.viewer-title-line .viewer-connection-status, .viewer-readonly-pill .viewer-connection-status { margin: 0; }
+.viewer-stage-next { white-space: normal; }
+.viewer-stage-canvas { align-content: start; }

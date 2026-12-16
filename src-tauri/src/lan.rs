@@ -261,26 +261,78 @@ fn parse_snapshot_bytes(bytes: &[u8]) -> Result<AppSnapshot, String> {
         .map_err(|_| "El PC devolvió una respuesta de estado no válida".into())
 }
 
+// Only fixed categories may leave the process; response bodies are untrusted.
+fn classify_lan_bad_request(body: &[u8]) -> &'static str {
+    match body {
+        b"Missing HTTP method" => "missing_method",
+        b"Missing HTTP path" => "missing_path",
+        b"HTTP request line too long" => "request_line_too_long",
+        b"HTTP headers too large" => "headers_too_large",
+        b"Invalid Content-Length" => "invalid_content_length",
+        b"HTTP body too large" => "body_too_large",
+        _ if body.windows(5).any(|part| part == b"10060") => "io_timeout_10060",
+        _ if body.windows(5).any(|part| part == b"10035") => "io_would_block_10035",
+        _ if body.windows(5).any(|part| part == b"10054") => "io_reset_10054",
+        _ => "other",
+    }
+}
+
 pub async fn fetch_lan_snapshot(link: &ParsedLanLink) -> Result<AppSnapshot, String> {
     let client = lan_http_client(6)?;
-    let response = client
-        .get(link.state_url()?)
-        .send()
-        .await
-        .map_err(|_| "No se pudo conectar. Abre Proyecta y activa LAN en el PC; ambos dispositivos deben estar en la misma red".to_owned())?;
-    if !response.status().is_success() {
-        return Err(match response.status().as_u16() {
-            403 => "El enlace ha caducado o no corresponde al rol indicado. Escanea de nuevo el QR del PC",
-            404 => "Actualiza Proyecta en el PC para usar esta función en red local",
-            _ => "El PC no respondió un estado válido de Proyecta",
+    const MAX_WOULD_BLOCK_RETRIES: usize = 3;
+    for attempt in 0..=MAX_WOULD_BLOCK_RETRIES {
+        let mut response = client
+            .get(link.state_url()?)
+            .send()
+            .await
+            .map_err(|error| {
+                // Never format reqwest errors: they can contain the secret URL.
+                let (category, message) = if error.is_timeout() {
+                    ("timeout", "Se agotó el tiempo de espera del estado LAN")
+                } else if error.is_connect() {
+                    ("connect", "No se pudo establecer la conexión TCP con Proyecta en la red local")
+                } else {
+                    ("transport", "No se pudo completar la petición de estado LAN")
+                };
+                eprintln!("PROYECTA_LAN_STATE {category}");
+                message.to_owned()
+            })?;
+        let status = response.status().as_u16();
+        if !response.status().is_success() {
+            if status == 400 {
+                let mut body = Vec::new();
+                while let Ok(Some(chunk)) = response.chunk().await {
+                    if body.len() + chunk.len() > 256 { break; }
+                    body.extend_from_slice(&chunk);
+                }
+                let category = classify_lan_bad_request(&body);
+                eprintln!("PROYECTA_LAN_STATE http_400_{category}");
+                // Windows may return WSAEWOULDBLOCK while its nonblocking listener
+                // reads a just-accepted connection. Repeat only this idempotent GET,
+                // at most three times, and never retry control commands or authentication failures.
+                if attempt < MAX_WOULD_BLOCK_RETRIES && category == "io_would_block_10035" {
+                    tokio::time::sleep(Duration::from_millis(40)).await;
+                    continue;
+                }
+            } else {
+                eprintln!("PROYECTA_LAN_STATE http_{status}");
+            }
+            return Err(match status {
+                403 => "El enlace ha caducado o no corresponde al rol indicado. Escanea de nuevo el QR del PC",
+                404 => "Actualiza Proyecta en el PC para usar esta función en red local",
+                _ => "El PC no respondió un estado válido de Proyecta",
+            }.into());
         }
-        .into());
+        let bytes = response.bytes().await.map_err(|_| {
+            eprintln!("PROYECTA_LAN_STATE response_body");
+            "Se interrumpió la lectura del estado de Proyecta".to_owned()
+        })?;
+        return parse_snapshot_bytes(&bytes).map_err(|error| {
+            eprintln!("PROYECTA_LAN_STATE invalid_snapshot");
+            error
+        });
     }
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|_| "Se interrumpió la lectura del estado de Proyecta".to_owned())?;
-    parse_snapshot_bytes(&bytes)
+    unreachable!("bounded LAN state retry returns on its final attempt")
 }
 
 async fn post_desktop_action(
@@ -538,6 +590,104 @@ mod tests {
         let error = tauri::async_runtime::block_on(execute_remote_command(&remote, RemoteControlCommand::SendAlert { text: "a".repeat(181), destination: AlertDestination::Projector })).unwrap_err();
         assert!(error.contains("180"));
         assert_eq!(listener.accept().unwrap_err().kind(), std::io::ErrorKind::WouldBlock);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn accepted_windows_socket_inherits_nonblocking_mode() {
+        use std::{io::Read, net::{TcpListener, TcpStream}, thread, time::Instant};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut accepted = loop {
+            match listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline => thread::yield_now(),
+                Err(error) => panic!("accept: {error}"),
+            }
+        };
+        accepted.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+        let mut first = [0; 1];
+        let error = accepted.read(&mut first).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(10035), "la lectura del socket heredado debe revelar WSAEWOULDBLOCK");
+        drop(client);
+    }
+
+    #[test]
+    fn read_only_state_recovers_from_repeated_windows_would_block() {
+        use std::{io::{Read, Write}, net::TcpListener, thread, time::Instant};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(3);
+            let mut requests = 0;
+            while requests < 4 && Instant::now() < deadline {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(pair) => pair,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => { thread::yield_now(); continue; },
+                    Err(error) => panic!("listener: {error}"),
+                };
+                stream.set_nonblocking(false).unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                let mut request = [0; 4096];
+                let count = stream.read(&mut request).unwrap();
+                assert!(String::from_utf8_lossy(&request[..count]).starts_with("GET /api/state?"));
+                let (status, body) = if requests < 3 {
+                    ("400 Bad Request", b"operation would block (os error 10035)".to_vec())
+                } else {
+                    ("200 OK", serde_json::to_vec(&AppSnapshot::default()).unwrap())
+                };
+                write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+                stream.write_all(&body).unwrap();
+                requests += 1;
+            }
+            requests
+        });
+        let link = parse_lan_link(&format!("http://{addr}/?role=stage&key=0123456789abcdef0123456789abcdef")).unwrap();
+        let result = tauri::async_runtime::block_on(fetch_lan_snapshot(&link));
+        let requests = server.join().unwrap();
+        assert!(result.is_ok(), "una carrera transitoria no debe interrumpir la lectura");
+        assert_eq!(requests, 4);
+    }
+
+    #[test]
+    fn state_does_not_retry_other_400_or_authorization_failure() {
+        for (status, body, expected) in [
+            ("400 Bad Request", b"Invalid Content-Length".as_slice(), "estado válido"),
+            ("403 Forbidden", b"denied".as_slice(), "caducado"),
+        ] {
+            let (url, server) = serve_once(status, body.to_vec());
+            let link = parse_lan_link(&url).unwrap();
+            let error = tauri::async_runtime::block_on(fetch_lan_snapshot(&link)).unwrap_err();
+            assert!(error.contains(expected), "{error}");
+            assert!(server.join().unwrap().starts_with("GET /api/state?"));
+        }
+    }
+
+    #[test]
+    fn bad_request_diagnostic_never_exposes_untrusted_response() {
+        assert_eq!(classify_lan_bad_request(b"Missing HTTP method"), "missing_method");
+        assert_eq!(classify_lan_bad_request(b"HTTP headers too large"), "headers_too_large");
+        assert_eq!(classify_lan_bad_request(b"secret=0123456789abcdef0123456789abcdef"), "other");
+    }
+
+    #[test]
+    fn lan_state_distinguishes_invalid_response_from_connection_failure() {
+        let (url, server) = serve_once("200 OK", b"not-json".to_vec());
+        let link = parse_lan_link(&url).unwrap();
+        let error = tauri::async_runtime::block_on(fetch_lan_snapshot(&link)).unwrap_err();
+        assert!(error.contains("respuesta de estado no válida"));
+        server.join().unwrap();
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        drop(listener);
+        let link = parse_lan_link(&format!("http://{addr}/?role=stage&key=0123456789abcdef0123456789abcdef")).unwrap();
+        let error = tauri::async_runtime::block_on(fetch_lan_snapshot(&link)).unwrap_err();
+        assert!(error.contains("conexión TCP"), "el error no identifica el tipo de fallo: {error}");
+        assert!(!error.contains(&link.key));
     }
 
     #[test]

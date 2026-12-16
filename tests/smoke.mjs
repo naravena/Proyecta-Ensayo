@@ -865,16 +865,24 @@ try {
   await page.locator('.viewer-projector-body').filter({ hasText: 'Tu fidelidad es grande' }).waitFor();
   assert.equal((await page.content()).includes(stageKey), false, 'Stage key leaked into DOM');
   await page.getByRole('button', { name: 'Escenario', exact: true }).click();
-  await page.locator('.viewer-stage-current').filter({ hasText: 'Tu fidelidad es grande' }).waitFor();
+  await page.locator('.viewer-stage-current .viewer-stage-chords').waitFor();
+  assert.equal(await page.locator('.viewer-stage-current .stage-lyric').allTextContents().then(parts => parts.join('')), 'Tu fidelidad es grande');
   await page.locator('.viewer-stage-notes').filter({ hasText: 'Repetir coro 2 veces' }).waitFor();
-  await page.locator('.viewer-stage-chords').waitFor();
+  assert.equal(await page.locator('.viewer-stage-chords').count(), 2, 'Se muestran acordes en la diapositiva actual y siguiente');
+  assert.equal(await page.locator('.viewer-stage-next .stage-lyric').allTextContents().then(parts => parts.join('')), 'Nadie como tú');
+  await page.evaluate(() => { window.fullscreenTransitions=[]; window.ProyectaAndroidBridge={ setViewerFullscreen(value) { window.fullscreenTransitions.push(value); } }; });
+  const commandsBeforeClean = await page.evaluate(() => (window.remoteCommands || []).length);
   await page.getByRole('button', { name: 'Pantalla limpia', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.fullscreenTransitions.at(-1)), true, 'Pantalla limpia solicita pantalla completa local');
+  assert.equal(await page.evaluate(() => (window.remoteCommands || []).length), commandsBeforeClean, 'Pantalla limpia no envía órdenes al PC');
   assert.equal(await page.locator('.bottom-nav').count(), 0, 'Pantalla limpia debe ocultar navegación');
   await page.getByRole('button', { name: 'Mostrar controles', exact: true }).click();
   assert.equal(await page.locator('.bottom-nav').count(), 1, 'Debe restaurar la navegación');
+  assert.equal(await page.evaluate(() => window.fullscreenTransitions.at(-1)), false, 'Al salir se restauran las barras Android');
   await page.getByRole('button', { name: 'Pantalla limpia', exact: true }).click();
   await page.evaluate(() => window.__PROYECTA_BACK__());
   assert.equal(await page.locator('.bottom-nav').count(), 1, 'Atrás debe restaurar la navegación');
+  assert.equal(await page.evaluate(() => window.fullscreenTransitions.at(-1)), false, 'Atrás restaura las barras Android');
   await page.getByRole('button', { name: 'Control', exact: true }).click();
   await page.getByText('Sesión en modo solo lectura', { exact: true }).waitFor();
   await page.evaluate(async () => {

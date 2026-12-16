@@ -300,7 +300,7 @@ async function refreshLanView(kind, { quiet = false } = {}, render) {
     view.failures = 0;
     view.connectionState = 'connected';
     const status = document.querySelector('[data-lan-status]');
-    if (status) status.textContent = 'Conectado';
+    if (status) { status.textContent = 'Conectado'; status.dataset.state = 'connected'; }
     if (!quiet || changed) view.renderPending = true;
     if (view.renderPending && !document.activeElement?.closest('#remote-alert-form')) {
       view.renderPending = false;
@@ -309,9 +309,11 @@ async function refreshLanView(kind, { quiet = false } = {}, render) {
   } catch (error) {
     if (!current()) return;
     view.failures = (view.failures || 0) + 1;
+    // One missed poll with an existing snapshot is not a disconnection.
+    if (quiet && view.failures === 1 && view.snapshot) return;
     view.connectionState = 'reconnecting';
     const status = document.querySelector('[data-lan-status]');
-    if (status) status.textContent = 'Reconectando · contenido posiblemente desactualizado';
+    if (status) { status.textContent = 'Reconectando · contenido posiblemente desactualizado'; status.dataset.state = 'reconnecting'; }
     if (!quiet || view.failures >= 2 || !view.snapshot) {
       const message = safeError(error, true);
       view.error = message;

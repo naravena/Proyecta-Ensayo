@@ -25,6 +25,12 @@ export async function setKeepScreenOn(enabled) {
   }
 }
 
+// Only changes the local Android window; it never sends a projection command.
+export function setViewerFullscreen(enabled) {
+  try { window.ProyectaAndroidBridge?.setViewerFullscreen?.(Boolean(enabled)); }
+  catch { /* The regular clean view remains usable without the Android bridge. */ }
+}
+
 export function haptic(kind = 'selection') {
   if (typeof navigator?.vibrate !== 'function') return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
