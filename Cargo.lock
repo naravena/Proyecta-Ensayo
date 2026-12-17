@@ -2892,6 +2892,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "proyecta-android-scripts"
+version = "0.2.0"
+
+[[package]]
 name = "proyecta-mobile"
 version = "0.2.0"
 dependencies = [

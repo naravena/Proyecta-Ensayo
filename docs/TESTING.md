@@ -77,7 +77,7 @@ Conserva la salida completa en local cuando sea necesario y muestra el resumen y
 La [guía de pruebas de Android](https://developer.android.com/training/testing?hl=es-419) distingue pruebas locales y pruebas en dispositivos. Aquí se conservan las suites Rust y el smoke WebView simulado; el siguiente control usa ADB y la WebView/Tauri reales, sin framework adicional:
 
 ```sh
-python scripts/android-startup-smoke.py --serial SERIAL_ADB
+cargo run -p proyecta-android-scripts --bin android-startup-smoke --locked -- --serial SERIAL_ADB
 ```
 
 Con una APK de prueba instalada y dispositivo autorizado, fuerza el cierre solo de esta app y verifica tres aperturas en frío sin pulsar Reintentar. No borra almacenamiento. Inspecciona la interfaz visible y consulta logcat de nivel error del último proceso; ejecuta solo con datos de prueba y revisa los registros antes de compartirlos. No prueba reinicio completo del teléfono ni garantiza cobertura de todos los tiempos de arranque.
@@ -90,7 +90,7 @@ El smoke anterior se ejecuta en Chromium, no en el móvil. Los siguientes casos 
 
 ### Niveles y estado de ejecución (Samsung SM-S901B, Android 16)
 
-- **Smoke:** `python scripts/android-e2e-smoke.py --serial SERIAL_ADB --evidence-dir RUTA_FUERA_DEL_REPOSITORIO`. Requiere la canción sintética incorporada «Una luz en el camino», añadida desde la biblioteca vacía; no elimina datos. Comprueba biblioteca, apertura, transporte y navegación por foco accesible. En fallo guarda paso, captura y logcat filtrado al proceso en la carpeta indicada: puede contener datos privados, revísalos antes de compartir. No usa depuración de WebView.
+- **Smoke:** `cargo run -p proyecta-android-scripts --bin android-e2e-smoke --locked -- --serial SERIAL_ADB --evidence-dir RUTA_FUERA_DEL_REPOSITORIO`. Requiere la canción sintética incorporada «Una luz en el camino», añadida desde la biblioteca vacía; no elimina datos. Comprueba biblioteca, apertura, transporte y navegación por foco accesible. En fallo guarda paso, captura y logcat filtrado al proceso en la carpeta indicada: puede contener datos privados, revísalos antes de compartir. No usa depuración de WebView.
 - **Regresión:** A1–A4 según sus pasos siguientes; una ejecución parcial no aprueba el caso entero. Para A1–A3 usa exclusivamente archivos y canciones identificables de prueba.
 - **Instalación/actualización:** A5, solo antes de distribuir cambios relevantes. Nunca borres datos como preparación habitual. La prueba de instalación limpia histórica fue expresamente autorizada; no repetirla por rutina.
 
