@@ -100,7 +100,7 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run android:init
-          python scripts/configure-android.py
+          cargo run -p proyecta-android-scripts --bin configure-android --locked
       - name: Compilar APK optimizada y firmada para pruebas
         run: bun run android:apk
       - name: Preparar descarga
